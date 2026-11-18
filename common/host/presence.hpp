@@ -54,6 +54,8 @@ struct State {
     std::uint64_t changes{};
 };
 inline State state;
+// Called on the guest thread with each newly requested stage (discord.hpp).
+inline void (*on_stage)(std::string_view stage) = nullptr;
 inline psprecomp::Runtime::RecompiledFunction original_request = nullptr;
 inline std::uint32_t request_address = 0;
 
@@ -112,6 +114,7 @@ inline void request(psprecomp::CorpusRuntime &runtime, psprecomp::AllegrexContex
         std::cout << "[presence] stage " << state.stage;
         if (!label.empty()) std::cout << " (" << label << (online(state.stage) ? ", online" : "") << ')';
         std::cout << std::endl;
+        if (on_stage) on_stage(state.stage);
     }
     original_request(runtime, ctx);
 }

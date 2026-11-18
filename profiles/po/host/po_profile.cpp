@@ -9,6 +9,7 @@
 #include "crouchwalking.hpp"
 #include "detail_distance.hpp"
 #include "difficulty.hpp"
+#include "discord.hpp"
 #include "fulton.hpp"
 #include "fulton_audio_catalog.hpp"
 #include "fulton_settings.hpp"
@@ -106,6 +107,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::crouchwalking::install(runtime);
     mgs::detail_distance::install(runtime, 0x08804000u + 0x15324u, 0x08804000u + 0x20D650u, 0x08804000u + 0x1EA680u);
     mgs::presence::install(runtime, 0x08804000u + 0x39A20u);
+    mgs::discord::install("1572696265886793871");
     mgs::quick_equip::install(runtime, kQuickEquip);
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::other_saves::install();
@@ -173,6 +175,7 @@ const GameProfile &game() {
                 mgs::quick_equip::draw();
                 mgs::difficulty::draw();
                 mgs::other_saves::draw();
+                mgs::discord::draw();
                 mgs::fulton_settings::draw();
             },
         .reset_game_settings =
@@ -182,6 +185,7 @@ const GameProfile &game() {
                 mgs::quick_equip::reset();
                 mgs::difficulty::reset();
                 mgs::other_saves::reset();
+                mgs::discord::reset();
                 mgs::fulton_settings::reset();
             },
         .draw_audio_settings = &mgs::sound_levels::draw,

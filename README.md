@@ -72,6 +72,10 @@ memory stick (Teliko, Venus, Zero and Gako) when a cleared game is loaded;
 with a toggle on, the title finds that save. The ending's own clear save does
 not count: load a save made after it.
 
+**Game > Discord status** (PO, off by default) shows the area or screen you
+are in, and the time since launch, on your Discord profile. It talks only to
+the Discord app running on the same computer.
+
 **Audio > Mix** has levels for music, effects and voices, all at 100% by
 default; PO adds one for cutscenes. They scale the game's own mix, under
 **Audio > Master**. Grunts, radio calls and speech the game leaves unmarked
