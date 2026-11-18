@@ -71,9 +71,10 @@ page); the server sends zeros there.
 answers its trade id; `trd_dl.html` answers the result, eight `0xf9`-byte
 entries (offered soldiers back, then soldiers received; state 3 trades).
 The server pairs a collecting player with the oldest other waiting offer,
-slot for slot, fixing both results at once; with no partner the offer is
-withdrawn and every soldier comes back untraded. A second offer while one
-waits is refused with -26, a result for no offer with -23. Offers are kept
+slot for slot, fixing both results at once; with no partner yet it answers
+-26 ("Trade in progress... Please wait.") and the offer keeps waiting. A
+second offer while one waits is refused with -25, a result for no offer
+with -24. Offers and unread results are kept
 in DIR/trades.bin. Layouts: the encyclopedia's network page, Online trade.
 
 ## Gate (5731)

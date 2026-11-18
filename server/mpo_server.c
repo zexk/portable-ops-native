@@ -1018,9 +1018,11 @@ static int starts(const char *text, const char *prefix) {
  *
  * Pairing: a player collecting his result is paired with the oldest other
  * offer still waiting, slot for slot; his partner's result is fixed at the
- * same moment. With no partner the offer is withdrawn and every soldier
- * comes back untraded, so the server never keeps a soldier its owner has
- * seen returned. Offers, and results not yet collected, are kept in
+ * same moment. With no partner yet the answer is -26, "Trade in progress...
+ * Please wait.", and the offer keeps waiting, as the game expects: after
+ * -26 it leaves the soldiers on offer. Statuses and messages from the trade
+ * stage's table at 0x7afb0 (PO+ US 1.01, message base resource 264): -25 a
+ * team already sent, -24 no team on the server, -26 trade in progress. Offers, and results not yet collected, are kept in
  * DIR/trades.bin, so a restart loses none. */
 #define TRADE_RECORD 0xe8
 #define TRADE_ENTRY (1 + 16 + TRADE_RECORD)
@@ -1175,7 +1177,7 @@ static int trade_request(client_t *c, const char *name, char *form) {
     }
     if (up) {
         if (trade_by_user(user_id) || trade_count == MAX_TRADES) {
-            trade_reply(c, -26, NULL, 0); /* "A team has already been sent to the server." */
+            trade_reply(c, -25, NULL, 0); /* "A team has already been sent to the server." */
             return 1;
         }
         trade_t *t = &trades[trade_count++];
@@ -1192,7 +1194,7 @@ static int trade_request(client_t *c, const char *name, char *form) {
     }
     trade_t *t = trade_by_user(user_id);
     if (!t || t->id != get_le32(body + 4 + 16)) {
-        trade_reply(c, -23, NULL, 0); /* "You have no teams on the server." */
+        trade_reply(c, -24, NULL, 0); /* "You have no teams on the server." */
         return 1;
     }
     if (!t->done) {
@@ -1205,8 +1207,9 @@ static int trade_request(client_t *c, const char *name, char *form) {
             trade_settle(t, partner);
             printf("web trade %u (%s) with %u (%s)\n", t->id, user->player, partner->id, partner->name);
         } else {
-            trade_settle(t, NULL);
-            printf("web trade %u (%s): no partner, withdrawn\n", t->id, user->player);
+            printf("web trade %u (%s): no partner yet\n", t->id, user->player);
+            trade_reply(c, -26, NULL, 0); /* "Trade in progress... Please wait." */
+            return 1;
         }
     }
     trade_reply(c, 0, t->result, sizeof t->result);
