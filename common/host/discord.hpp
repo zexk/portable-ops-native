@@ -150,7 +150,12 @@ struct Worker {
     bool dirty = true;
     std::thread thread;
 };
-inline Worker worker;
+// Never destroyed: at exit the worker thread is still waiting on the
+// condition variable, and destroying it then blocks forever (glibc waits for
+// its waiters), which kept the process and its Discord status alive after
+// the window closed. The socket closes with the process and Discord clears
+// the status.
+inline Worker &worker = *new Worker;
 
 inline void run() {
     Pipe pipe;
