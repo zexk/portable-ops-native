@@ -65,6 +65,17 @@ The other commands (`3001`, `3003`, `4316`, `4320`, `4322`, `434x`, `438x`,
 block and its two player lists hold 16 ids (see the encyclopedia's online
 page); the server sends zeros there.
 
+## Online trade (PO+, HTTP)
+
+`online_trade/trd_up.html` stores an offer (up to four soldier records) and
+answers its trade id; `trd_dl.html` answers the result, eight `0xf9`-byte
+entries (offered soldiers back, then soldiers received; state 3 trades).
+The server pairs a collecting player with the oldest other waiting offer,
+slot for slot, fixing both results at once; with no partner the offer is
+withdrawn and every soldier comes back untraded. A second offer while one
+waits is refused with -26, a result for no offer with -23. Offers are kept
+in memory only. Layouts: the encyclopedia's network page, Online trade.
+
 ## Gate (5731)
 
 | Command | Dir | Payload |

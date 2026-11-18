@@ -1002,6 +1002,189 @@ static int starts(const char *text, const char *prefix) {
     return !strncmp(text, prefix, strlen(prefix));
 }
 
+/* --- Online trade (PO+): trd_up.html, trd_dl.html ---------------------------
+ * A request is data=URL-escaped base64 of XOR(mask, HMAC-MD5(body) + body);
+ * a reply is XOR(mask, s8 status, HMAC-MD5(payload), payload)
+ * (encyclopedia: network.md, Requests and Online trade).
+ *
+ * An offer carries the player's identity (u32 user id, name[16], token[16])
+ * and 0x2300 bytes, the four soldier records offered at 0x20 (0xe8 each,
+ * zero where none). The result answers eight 0xf9-byte entries: u8 state,
+ * 16 bytes (a name), a soldier record. The first four give back the records
+ * offered: state 3 trades one away, anything else keeps it. The last four
+ * are received: state 3 adds one to the roster. Received entry i pairs with
+ * offered entry i (trade +0x7110 and engine 0x376e0, PO+ US 1.01).
+ *
+ * Pairing: a player collecting his result is paired with the oldest other
+ * offer still waiting, slot for slot; his partner's result is fixed at the
+ * same moment. With no partner the offer is withdrawn and every soldier
+ * comes back untraded, so the server never keeps a soldier its owner has
+ * seen returned. Offers live in memory. */
+#define TRADE_RECORD 0xe8
+#define TRADE_ENTRY (1 + 16 + TRADE_RECORD)
+#define MAX_TRADES 64
+typedef struct {
+    uint32_t id, user;
+    char name[16];
+    uint8_t records[4][TRADE_RECORD];
+    int done;                               /* the result below is fixed */
+    uint8_t result[8 * TRADE_ENTRY];
+} trade_t;
+static trade_t trades[MAX_TRADES];
+static int trade_count;
+static uint32_t next_trade = 1;
+
+static size_t url_unescape(char *s) {
+    char *out = s;
+    for (char *in = s; *in; in++) {
+        if (*in == '%' && isxdigit((unsigned char)in[1]) && isxdigit((unsigned char)in[2])) {
+            char hex[3] = {in[1], in[2], 0};
+            *out++ = (char)strtol(hex, NULL, 16), in += 2;
+        } else {
+            *out++ = *in == '+' ? ' ' : *in;
+        }
+    }
+    *out = 0;
+    return (size_t)(out - s);
+}
+
+static size_t base64_decode(const char *in, uint8_t *out, size_t room) {
+    static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    uint32_t bits = 0;
+    int have = 0;
+    size_t n = 0;
+    for (; *in && *in != '='; in++) {
+        const char *at = strchr(A, *in);
+        if (!at || !*in)
+            continue;
+        bits = bits << 6 | (uint32_t)(at - A), have += 6;
+        if (have >= 8 && n < room)
+            out[n++] = (uint8_t)(bits >> (have -= 8));
+    }
+    return n;
+}
+
+/* The body of a request, checked against its HMAC; its length, 0 if bad. */
+static size_t trade_body(char *form, uint8_t *body, size_t room) {
+    char *data = strstr(form, "data=");
+    if (!data)
+        return 0;
+    data += 5;
+    data[strcspn(data, "&")] = 0;
+    url_unescape(data);
+    size_t n = base64_decode(data, body, room);
+    mask(body, n);
+    uint8_t mac[16];
+    if (n < 16)
+        return 0;
+    hmac_md5(mac, body + 16, n - 16, NULL, 0, NULL, 0);
+    if (memcmp(mac, body, 16))
+        return 0;
+    memmove(body, body + 16, n - 16);
+    return n - 16;
+}
+
+static void trade_reply(client_t *c, int8_t status, const uint8_t *payload, size_t n) {
+    static uint8_t reply[17 + 8 * TRADE_ENTRY];
+    reply[0] = (uint8_t)status;
+    memcpy(reply + 17, payload, n);
+    hmac_md5(reply + 1, payload, n, NULL, 0, NULL, 0);
+    mask(reply, 17 + n);
+    web_reply(c, "200 OK", reply, 17 + n, "application/octet-stream");
+}
+
+static trade_t *trade_by_user(uint32_t user) {
+    for (int i = 0; i < trade_count; i++)
+        if (trades[i].user == user)
+            return &trades[i];
+    return NULL;
+}
+
+static int empty_record(const uint8_t *r) {
+    for (int i = 0; i < TRADE_RECORD; i++)
+        if (r[i])
+            return 0;
+    return 1;
+}
+
+/* Fixes a's result against b's offer (b may be NULL: nothing traded). */
+static void trade_settle(trade_t *a, const trade_t *b) {
+    memset(a->result, 0, sizeof a->result);
+    for (int i = 0; i < 4; i++) {
+        uint8_t *own = a->result + i * TRADE_ENTRY, *got = a->result + (4 + i) * TRADE_ENTRY;
+        const int has = !empty_record(a->records[i]);
+        const int swap = has && b && !empty_record(b->records[i]);
+        own[0] = swap ? 3 : 1;
+        memcpy(own + 1, b ? b->name : a->name, 16);
+        memcpy(own + 17, a->records[i], TRADE_RECORD);
+        if (swap) {
+            got[0] = 3;
+            memcpy(got + 1, b->name, 16);
+            memcpy(got + 17, b->records[i], TRADE_RECORD);
+        }
+    }
+    a->done = 1;
+}
+
+static void trade_remove(trade_t *t) {
+    *t = trades[--trade_count];
+}
+
+/* 1 when the request was a trade one and has been answered. */
+static int trade_request(client_t *c, const char *name, char *form) {
+    static uint8_t body[0x4000];
+    const int up = !strcmp(name, "trd_up.html"), down = !strcmp(name, "trd_dl.html");
+    if (!up && !down)
+        return 0;
+    size_t n = trade_body(form, body, sizeof body);
+    uint32_t user_id = n >= 4 ? get_le32(body) & ~SAVEMPO_MARK : 0;
+    user_t *user = user_by_id(user_id);
+    const uint8_t *token = body + (up ? 4 + 16 : 4);
+    if (!user || n < (up ? 0x24 + 0x20 + 4 * TRADE_RECORD : 4 + 16 + 4) || memcmp(user->token, token, 16)) {
+        printf("web trade %s refused (%zu bytes)\n", name, n);
+        trade_reply(c, -1, NULL, 0);
+        return 1;
+    }
+    if (up) {
+        if (trade_by_user(user_id) || trade_count == MAX_TRADES) {
+            trade_reply(c, -26, NULL, 0); /* "A team has already been sent to the server." */
+            return 1;
+        }
+        trade_t *t = &trades[trade_count++];
+        memset(t, 0, sizeof *t);
+        t->id = next_trade++, t->user = user_id;
+        put_fixed((uint8_t *)t->name, user->player, 16);
+        memcpy(t->records, body + 0x24 + 0x20, sizeof t->records);
+        uint8_t reply[4];
+        put_le32(reply, t->id);
+        printf("web trade offer %u by %s\n", t->id, user->player);
+        trade_reply(c, 0, reply, 4);
+        return 1;
+    }
+    trade_t *t = trade_by_user(user_id);
+    if (!t || t->id != get_le32(body + 4 + 16)) {
+        trade_reply(c, -23, NULL, 0); /* "You have no teams on the server." */
+        return 1;
+    }
+    if (!t->done) {
+        trade_t *partner = NULL;
+        for (int i = 0; i < trade_count; i++)
+            if (&trades[i] != t && !trades[i].done && (!partner || trades[i].id < partner->id))
+                partner = &trades[i];
+        if (partner) {
+            trade_settle(partner, t);
+            trade_settle(t, partner);
+            printf("web trade %u (%s) with %u (%s)\n", t->id, user->player, partner->id, partner->name);
+        } else {
+            trade_settle(t, NULL);
+            printf("web trade %u (%s): no partner, withdrawn\n", t->id, user->player);
+        }
+    }
+    trade_reply(c, 0, t->result, sizeof t->result);
+    trade_remove(t);
+    return 1;
+}
+
 /* Answers once the request is complete; 0 closes the connection. */
 static int web_input(client_t *c) {
     char *request = (char *)c->buffer, *end = strstr(request, "\r\n\r\n");
@@ -1021,8 +1204,11 @@ static int web_input(client_t *c) {
     size_t size = 0;
     const char *binary = "application/octet-stream";
     if (!strcmp(method, "POST")) {
-        printf("web POST %s %.*s\n", path, (int)(body_length < 200 ? body_length : 200), request + body_at);
-        web_reply(c, "404 Not Found", "", 0, binary);
+        request[body_at + body_length] = 0;
+        if (!trade_request(c, name, request + body_at)) {
+            printf("web POST %s %.*s\n", path, (int)(body_length < 200 ? body_length : 200), request + body_at);
+            web_reply(c, "404 Not Found", "", 0, binary);
+        }
     } else if (!strcmp(method, "GET") && starts(name, "policy")) {
         if ((data = content("terms.txt", &size)))
             web_reply(c, "200 OK", data, size, "text/plain");
