@@ -72,6 +72,10 @@ memory stick (Teliko, Venus, Zero and Gako) when a cleared game is loaded;
 with a toggle on, the title finds that save. The ending's own clear save does
 not count: load a save made after it.
 
+**Game > e-AMUSEMENT access points** (PO+ JP, off by default) lets ACCESS
+POINT SCAN find the Konami e-AMUSEMENT arcade networks the Japanese release
+rewards with special soldiers, a different one each scan.
+
 **Game > Discord status** (both games, off by default) shows the area or screen you
 are in, and the time since launch, on your Discord profile. It talks only to
 the Discord app running on the same computer.
