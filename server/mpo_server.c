@@ -47,6 +47,7 @@ typedef int sock_t;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define GATE_PORT 5731
 #define ACCOUNT_PORT 5732
@@ -1205,7 +1206,15 @@ static int web_input(client_t *c) {
     const char *binary = "application/octet-stream";
     if (!strcmp(method, "POST")) {
         request[body_at + body_length] = 0;
-        if (!trade_request(c, name, request + body_at)) {
+        if (starts(name, "mg3getrank")) {
+            /* Rankings (mg3getrank.html in ORIGINAL, mg3getrank15.html in +),
+             * text parsed at ntmenu2 +0x41228 (PO+ US 1.01): "shown/total",
+             * a time (%u), then "%u,%u,name,%u,%u,%u,%u,%u,%u" per entry. No
+             * statistics are kept yet, so the list is empty but valid. */
+            char text[64];
+            int n = snprintf(text, sizeof text, "0/0\n%lu\n", (unsigned long)time(NULL));
+            web_reply(c, "200 OK", text, (size_t)n, "text/plain");
+        } else if (!trade_request(c, name, request + body_at)) {
             printf("web POST %s %.*s\n", path, (int)(body_length < 200 ? body_length : 200), request + body_at);
             web_reply(c, "404 Not Found", "", 0, binary);
         }
