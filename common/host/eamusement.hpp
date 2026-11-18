@@ -2,8 +2,9 @@
 
 // Game > e-AMUSEMENT access points (PO+ JP ULJM-05261 1.03): the Japanese
 // release's ACCESS POINT SCAN recognises six Konami e-AMUSEMENT networks
-// (arcade access points) and gives special soldiers for four of them,
-// character types 121 and 118, only the Japanese release's own. The US and
+// (arcade access points) and gives special soldiers for them: character
+// types 129 and 130, the Japanese release's own, for four of them, and type
+// 1 by another branch for the other two. The US and
 // EU releases do not look for them (docs: network.md, Access point scan).
 // With the toggle on, every scan finds one of the six at full signal, the
 // next one each time: the game skips the network of its last scan, so a
@@ -77,7 +78,7 @@ inline void draw() {
     using namespace portablekit::ui;
     if (toggle_row("e-AMUSEMENT access points", on,
                    {false, {}, "ACCESS POINT SCAN finds one of the six Konami e-AMUSEMENT access points the game "
-                               "looks for, a different one each scan. Four of them give special soldiers."})) {
+                               "looks for, a different one each scan. They give special soldiers."})) {
         on = !on;
         save();
     }
