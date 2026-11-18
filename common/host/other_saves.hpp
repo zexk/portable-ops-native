@@ -2,13 +2,14 @@
 
 // Game > Other games' saves (PO ULUS-10202 1.02): on a PSP, the title gives a
 // special unit for each of four saves it finds on the memory stick. The port
-// has no such saves, so each one can be simulated: the save-data utility then
-// answers the title's load of that folder as though the save were there
+// has no such saves, so each one can be simulated
 // (portablekit::savedata::set_simulated_saves; a save really on the memory
 // stick loads as usual).
 //
-// The title's script asks for each folder through its save-data actor and
-// only looks at whether the load succeeded (scenario procs 203-211). A
+// At its start the title's script asks its save-data actor for each folder
+// (scenario procs 203-211). The actor lists ms0:PSP/SAVEDATA, where a
+// simulated folder appears, then AUTOLOADs it, which succeeds with no data;
+// the script only looks at whether it succeeded (checked headless). A
 // success sets a global variable, and the title then admits the special unit
 // it names unless the roster already has one (docs: gcl.md, progress and
 // unlock variables):
