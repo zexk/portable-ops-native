@@ -65,6 +65,12 @@ Easy, Normal or Extreme whatever the save was started on; Extreme no longer
 needs a clear. Saves keep their own difficulty. It applies from the next
 area loaded and is not yet checked in a mission.
 
+**Game > Other games' saves** (PO, all off) stands in for the saves of Metal
+Gear Ac!d, Ac!d 2, the Digital Graphic Novel and a Portable Ops save named
+201. On a PSP the title gives a special unit for each one it finds on the
+memory stick; with a toggle on, the title finds that save. Not yet checked in
+game.
+
 **Audio > Mix** has levels for music, effects and voices, all at 100% by
 default; PO adds one for cutscenes. They scale the game's own mix, under
 **Audio > Master**. Grunts, radio calls and speech the game leaves unmarked

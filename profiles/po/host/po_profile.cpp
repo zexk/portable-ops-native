@@ -12,6 +12,7 @@
 #include "fulton.hpp"
 #include "fulton_audio_catalog.hpp"
 #include "fulton_settings.hpp"
+#include "other_saves.hpp"
 #include "interpolation.hpp"
 #include "presence.hpp"
 #include "profile.hpp"
@@ -107,6 +108,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::presence::install(runtime, 0x08804000u + 0x39A20u);
     mgs::quick_equip::install(runtime, kQuickEquip);
     mgs::difficulty::install(runtime, kDifficulty);
+    mgs::other_saves::install();
     mgs::boot_skip::install(runtime, {0x08804000u + 0x3DF48u, 0x08804000u + 0x220CD8u, false, 0x120u, 232u,
                                       0x2F058u, 0x2EF78u, 0x2EDDCu});
 }
@@ -170,6 +172,7 @@ const GameProfile &game() {
                 mgs::analog_stalk::draw();
                 mgs::quick_equip::draw();
                 mgs::difficulty::draw();
+                mgs::other_saves::draw();
                 mgs::fulton_settings::draw();
             },
         .reset_game_settings =
@@ -178,6 +181,7 @@ const GameProfile &game() {
                 mgs::analog_stalk::reset();
                 mgs::quick_equip::reset();
                 mgs::difficulty::reset();
+                mgs::other_saves::reset();
                 mgs::fulton_settings::reset();
             },
         .draw_audio_settings = &mgs::sound_levels::draw,
