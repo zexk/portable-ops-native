@@ -208,7 +208,9 @@ twenty-entry table every scenario carries; that entry N names `st<N+1>`
 is inferred from the online maps and confirmed in game for one area, `st01t2`
 as the Communications Base, on 2026-11-11 (see the stage
 identity section linked above). Nothing consumes the state yet: a Discord
-transport needs an application id and an opt-in setting.
+transport needs an application id and an opt-in setting. Global `+0x118`
+holds the latest opened story step id (below 39), a candidate for the
+mission line once the ids are named.
 
 ## 12. Draw distance, shadows and LOD
 
@@ -296,12 +298,17 @@ rebaseline at restore/initialization boundaries; command names alone do not
 prove a save or unlock. Bank sizes and addresses are recorded in
 [script-bank snapshots](../../docs/portable-ops/gcl.md#script-bank-snapshots).
 
-The existing GCX decompiler produced partial `ending`/`st20` listings but
-terminated with `unpack requires a buffer of 1 bytes`. Those listings were
-used only to locate candidates; no completion-flag meaning was accepted from
-them. Native copy paths and initializers independently establish the bank
-spans. Flag semantics still need stronger script/control-flow evidence or
-live correlation.
+The GCX decompiler read PO's 3-byte procedure-id literal as 4 bytes and
+aborted on 20 of 106 scenarios (`ending` and `st20` among them); fixed on
+2026-11-18, all 106 now parse with `BOOL` bits shown. The scripts then give
+static achievement candidates (PO 1.02, none watched live): the clear count
+at link `+0x0`, a three-bit state per story id in global `+0x6B`, and reward
+bits that `st17_boss`, `st19_boss`, `st20` and `ending` set and the title
+turns into special units. A disk save's header word is the scenarios'
+variable version `0x4531E19C`. See
+[progress and unlock variables](../../docs/portable-ops/gcl.md#progress-and-unlock-variables).
+Next: name the story ids, link `+0xEC`, and the units behind the template
+ids, live.
 
 The disk save path is in the `title`/`briefing`/`ending` stage modules: a
 GCL-driven savedata actor saves a `0xA610`-byte buffer, the size of the two
