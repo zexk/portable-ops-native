@@ -11,6 +11,7 @@
 #include "camera.hpp"
 #include "detail_distance.hpp"
 #include "interpolation.hpp"
+#include "discord.hpp"
 #include "presence.hpp"
 #include "profile.hpp"
 #include "savempo.hpp"
@@ -153,6 +154,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_savempo_mark(runtime, kSaveMpoMark);
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
+    mgs::discord::install("1572696625606823976");
     // Shadow constants are discovered separately in each US stage module.
     mgs::detail_distance::install(runtime, kBase + kRelease.register_lod, kBase + kRelease.lod_table, 0u);
     // The bank pointer is the word after the globals' two; the return word is var 0x3E4.
@@ -203,8 +205,8 @@ const GameProfile &game() {
         .register_extra_hle = +[](HleRegistrar &hle) { mgs::sound_levels::install(hle, kSoundLevels); },
         .patch_loaded_image = &patch_image,
         .module_code_ready = &module_code_ready,
-        .draw_game_settings = +[] { mgs::boot_skip::draw(); mgs::analog_stalk::draw(); },
-        .reset_game_settings = +[] { mgs::boot_skip::reset(); mgs::analog_stalk::reset(); },
+        .draw_game_settings = +[] { mgs::boot_skip::draw(); mgs::analog_stalk::draw(); mgs::discord::draw(); },
+        .reset_game_settings = +[] { mgs::boot_skip::reset(); mgs::analog_stalk::reset(); mgs::discord::reset(); },
         .draw_audio_settings = &mgs::sound_levels::draw,
         .reset_audio_settings = &mgs::sound_levels::reset,
         .camera = &mgs::kCameraDriver,
