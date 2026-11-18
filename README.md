@@ -68,8 +68,8 @@ area loaded and is not yet checked in a mission.
 **Game > Other games' saves** (PO, all off) stands in for the saves of Metal
 Gear Ac!d, Ac!d 2, the Digital Graphic Novel and a Portable Ops save named
 201. On a PSP the title gives a special unit for each one it finds on the
-memory stick; with a toggle on, the title finds that save. Not yet checked in
-game.
+memory stick, when a cleared game is loaded; with a toggle on, the title
+finds that save. The units themselves are not yet checked in game.
 
 **Audio > Mix** has levels for music, effects and voices, all at 100% by
 default; PO adds one for cutscenes. They scale the game's own mix, under

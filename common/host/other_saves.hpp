@@ -10,8 +10,9 @@
 // (scenario procs 203-211). The actor lists ms0:PSP/SAVEDATA, where a
 // simulated folder appears, then AUTOLOADs it, which succeeds with no data;
 // the script only looks at whether it succeeded (checked headless). A
-// success sets a global variable, and the title then admits the special unit
-// it names unless the roster already has one (docs: gcl.md, progress and
+// success sets a global variable (all four read 1 live), and when a cleared
+// game is loaded the title admits the special unit it names unless the roster
+// already has one (docs: gcl.md, progress and
 // unlock variables):
 //
 //   folder         variable  unit
