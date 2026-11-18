@@ -160,7 +160,9 @@ inline void run() {
     auto next_try = std::chrono::steady_clock::now();
     std::unique_lock lock(worker.mutex);
     for (;;) {
-        worker.wake.wait_until(lock, next_try, [] { return worker.dirty; });
+        // Off: wait for a change only. Not connected: until the next try.
+        if (!worker.enabled) worker.wake.wait(lock, [] { return worker.dirty; });
+        else worker.wake.wait_until(lock, next_try, [] { return worker.dirty; });
         const bool enabled = worker.enabled;
         const std::string details = worker.details, id = worker.client_id;
         worker.dirty = false;
@@ -168,6 +170,7 @@ inline void run() {
         if (!enabled) {
             pipe.close();
             connected = false;
+            next_try = std::chrono::steady_clock::time_point{};  // switched on: connect at once
         } else {
             if (!connected && std::chrono::steady_clock::now() >= next_try) {
                 connected = pipe.open() && pipe.send(0, "{\"v\":1,\"client_id\":\"" + id + "\"}");
@@ -198,7 +201,7 @@ inline void run() {
         }
         lock.lock();
         // Not connected: come back for the next try; connected: on a change.
-        if (!enabled || connected) next_try = std::chrono::steady_clock::now() + std::chrono::hours(24);
+        if (connected) next_try = std::chrono::steady_clock::now() + std::chrono::hours(24);
     }
 }
 
