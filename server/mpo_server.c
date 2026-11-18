@@ -1020,7 +1020,8 @@ static int starts(const char *text, const char *prefix) {
  * offer still waiting, slot for slot; his partner's result is fixed at the
  * same moment. With no partner the offer is withdrawn and every soldier
  * comes back untraded, so the server never keeps a soldier its owner has
- * seen returned. Offers live in memory. */
+ * seen returned. Offers, and results not yet collected, are kept in
+ * DIR/trades.bin, so a restart loses none. */
 #define TRADE_RECORD 0xe8
 #define TRADE_ENTRY (1 + 16 + TRADE_RECORD)
 #define MAX_TRADES 64
@@ -1127,8 +1128,34 @@ static void trade_settle(trade_t *a, const trade_t *b) {
     a->done = 1;
 }
 
+static void trades_save(void) {
+    char path[1200], part[1210];
+    snprintf(path, sizeof path, "%s/trades.bin", data_dir);
+    snprintf(part, sizeof part, "%s.part", path);
+    FILE *f = fopen(part, "wb");
+    if (!f || fwrite(&next_trade, sizeof next_trade, 1, f) != 1 ||
+        fwrite(trades, sizeof *trades, (size_t)trade_count, f) != (size_t)trade_count || fclose(f)) {
+        printf("web trades: cannot save %s\n", path);
+        return;
+    }
+    remove(path); /* Windows rename does not replace */
+    rename(part, path);
+}
+
+static void trades_load(void) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/trades.bin", data_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    if (fread(&next_trade, sizeof next_trade, 1, f) == 1)
+        trade_count = (int)fread(trades, sizeof *trades, MAX_TRADES, f);
+    fclose(f);
+}
+
 static void trade_remove(trade_t *t) {
     *t = trades[--trade_count];
+    trades_save();
 }
 
 /* 1 when the request was a trade one and has been answered. */
@@ -1159,6 +1186,7 @@ static int trade_request(client_t *c, const char *name, char *form) {
         uint8_t reply[4];
         put_le32(reply, t->id);
         printf("web trade offer %u by %s\n", t->id, user->player);
+        trades_save();
         trade_reply(c, 0, reply, 4);
         return 1;
     }
@@ -1335,6 +1363,7 @@ int main(int argc, char **argv) {
         return fputs(USAGE, stderr), 2;
     make_dirs(data_dir);
     load_accounts();
+    trades_load();
     if (positionals)
         return add_user(positional[1], positional[2], positional[3]);
     if (game)

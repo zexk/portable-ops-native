@@ -74,7 +74,7 @@ The server pairs a collecting player with the oldest other waiting offer,
 slot for slot, fixing both results at once; with no partner the offer is
 withdrawn and every soldier comes back untraded. A second offer while one
 waits is refused with -26, a result for no offer with -23. Offers are kept
-in memory only. Layouts: the encyclopedia's network page, Online trade.
+in DIR/trades.bin. Layouts: the encyclopedia's network page, Online trade.
 
 ## Gate (5731)
 
