@@ -7,11 +7,13 @@
 // matching the US code they come from, and for the data the engine shares
 // with stages, by linking the same stage for each release (stage-images.py).
 
+// First: it includes <windows.h> on Windows, before any header that defines
+// one-letter macros (stb_vorbis.c defines R, L and C).
+#include "discord.hpp"
 #include "boot_skip.hpp"
 #include "camera.hpp"
 #include "detail_distance.hpp"
 #include "interpolation.hpp"
-#include "discord.hpp"
 #if defined(MGS_REGION_JP)
 #include "eamusement.hpp"
 #endif

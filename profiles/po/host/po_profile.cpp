@@ -4,12 +4,14 @@
 // PSP_GAME/PARAM.SFO, the hashes from the files, the tag from offset 0xD0 of
 // EBOOT.BIN, the image size from the ELF's program headers.
 
+// First: it includes <windows.h> on Windows, before any header that defines
+// one-letter macros (stb_vorbis.c defines R, L and C).
+#include "discord.hpp"
 #include "camera.hpp"
 #include "boot_skip.hpp"
 #include "crouchwalking.hpp"
 #include "detail_distance.hpp"
 #include "difficulty.hpp"
-#include "discord.hpp"
 #include "fulton.hpp"
 #include "fulton_audio_catalog.hpp"
 #include "fulton_settings.hpp"
