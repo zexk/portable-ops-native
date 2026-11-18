@@ -18,6 +18,7 @@
 #include "eamusement.hpp"
 #endif
 #include "presence.hpp"
+#include "quick_equip.hpp"
 #include "profile.hpp"
 #include "savempo.hpp"
 #include "settings_defaults.hpp"
@@ -110,6 +111,17 @@ constexpr OtherGameSaves kPortableOpsSaveFolders[] = {{"ULUS10202", "PortableOps
 constexpr std::span<const OtherGameSaves> kPortableOpsSaves{kPortableOpsSaveFolders};
 #endif
 
+#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
+// The item wheel and the pad (quick_equip.hpp), US 1.01: PO's engine
+// functions matched by instruction shape, the data through the code that
+// reads it; the buttons sit 8 bytes further into the control settings and
+// the refusal sound is 0x17A.
+constexpr mgs::quick_equip::Addresses kQuickEquip{
+    kBase + 0x44038u, kBase + 0x1E1C64u, kBase + 0x1C62ACu, kBase + 0x1731F0u, kBase + 0x294D00u,
+    kBase + 0x9C14Cu, kBase + 0x9E8D8u, kBase + 0x9CED4u,  kBase + 0xA0600u,  kBase + 0x9F2E0u,
+    kBase + 0x9F74Cu, kBase + 0xB76A4u, kBase + 0xF53Cu,   0x17Au,            8u};
+#endif
+
 constexpr mgs::SaveMpoMark kSaveMpoMark{kBase + kRelease.append_u32, kBase + kRelease.join_return};
 
 // Where sound2 loads in each release, and its three master levels
@@ -160,6 +172,9 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
     mgs::discord::install("1572696625606823976");
+#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
+    mgs::quick_equip::install(runtime, kQuickEquip);
+#endif
 #if defined(MGS_REGION_JP)
     mgs::eamusement::install();
 #endif
@@ -217,6 +232,9 @@ const GameProfile &game() {
             +[] {
                 mgs::boot_skip::draw();
                 mgs::analog_stalk::draw();
+#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
+                mgs::quick_equip::draw();
+#endif
                 mgs::discord::draw();
 #if defined(MGS_REGION_JP)
                 mgs::eamusement::draw();
@@ -226,6 +244,9 @@ const GameProfile &game() {
             +[] {
                 mgs::boot_skip::reset();
                 mgs::analog_stalk::reset();
+#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
+                mgs::quick_equip::reset();
+#endif
                 mgs::discord::reset();
 #if defined(MGS_REGION_JP)
                 mgs::eamusement::reset();

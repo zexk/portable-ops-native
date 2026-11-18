@@ -47,12 +47,14 @@ struct Addresses {
     std::uint32_t drop;        // (wheel): the slot at wheel +0x4C
     std::uint32_t send;        // (wheel): the slot at wheel +0x4C
     std::uint32_t ability;     // (player, bit) -> nonzero when the soldier has it
-    std::uint32_t sound;       // (id): the wheel's refusal is 0x153
+    std::uint32_t sound;       // (id)
+    std::uint32_t refused = 0x153u;     // the wheel's refusal sound: PO 0x153, PO+ 0x17A
+    std::uint32_t settings_shift = 0u;  // PO+ keeps the buttons 8 bytes further on
 };
 
 constexpr std::uint32_t kSlotMasks[4] = {0x84u, 0x90u, 0x88u, 0x8Cu};
 constexpr std::uint32_t kDropMask = 0x68u, kSendMask = 0xA4u;
-constexpr std::uint32_t kDelivery = 0x10000u, kRefused = 0x153u, kNone = 0xFFFFFFFFu;
+constexpr std::uint32_t kDelivery = 0x10000u, kNone = 0xFFFFFFFFu;
 
 inline Addresses at{};
 inline GuestWrap pad_update;
@@ -130,8 +132,9 @@ inline void after_pad(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &c
         return;
     }
     std::uint32_t masks[4], dpad = 0u;
-    for (int i = 0; i < 4; ++i) dpad |= masks[i] = memory.load32(settings + kSlotMasks[i]);
-    const std::uint32_t drop = memory.load32(settings + kDropMask), send = memory.load32(settings + kSendMask);
+    const std::uint32_t buttons_at = settings + at.settings_shift;
+    for (int i = 0; i < 4; ++i) dpad |= masks[i] = memory.load32(buttons_at + kSlotMasks[i]);
+    const std::uint32_t drop = memory.load32(buttons_at + kDropMask), send = memory.load32(buttons_at + kSendMask);
     const std::uint32_t now = held & dpad, pressed = now & ~last_dpad;
     const std::uint32_t buttons = held & (drop | send), button_pressed = buttons & ~last_buttons;
     last_dpad = now;
@@ -162,7 +165,7 @@ inline void after_pad(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &c
                            if (can != 0u)
                                give_up(runtime, c2, wheel, held_slot, at.send);
                            else
-                               call_guest(c2, at.sound, {kRefused}, [](auto &, std::uint32_t) {});
+                               call_guest(c2, at.sound, {at.refused}, [](auto &, std::uint32_t) {});
                        });
         } else if (pressed_slot < 4u) {
             choose(runtime, c, wheel, pressed_slot);
