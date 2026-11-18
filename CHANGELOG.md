@@ -8,6 +8,7 @@
 - Mouse camera (PO): sideways mouse motion turns the third-person camera by
   its own degrees, without the stick's speed limit or its lag.
   `MGSPO_MOUSE_VIA_STICK=1` restores the old path.
+- Radar: its rim and noise ring are drawn again (2D lines were dropped).
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 
