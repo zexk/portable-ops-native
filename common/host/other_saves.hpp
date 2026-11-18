@@ -16,14 +16,15 @@
 // unlock variables):
 //
 //   folder         variable  unit
-//   ULUS10006      0x17E     11
-//   ULUS10077      0x17F     12
-//   ULUS10108      0x1AC      5
-//   ULUS10202201   0x1AD     19
+//   ULUS10006      0x17E     11 Teliko
+//   ULUS10077      0x17F     12 Venus
+//   ULUS10108      0x1AC      5 Zero
+//   ULUS10202201   0x1AD     19 Gako
 //
 // The folders are the US product ids of Metal Gear Ac!d, Ac!d 2 and Metal
 // Gear Solid Digital Graphic Novel, and a Portable Ops save named 201 (the
-// script calls it "gako"). Not yet checked in game: PO+ asks for none of them.
+// script calls it "gako"). Checked live 2026-11-18: loading a cleared save
+// with all four on admitted all four units. PO+ asks for none of them.
 
 #include "install/user_data.hpp"
 #include "save_data/save_transfer.hpp"
@@ -44,12 +45,12 @@ struct Save {
     const char *label, *key, *folder, *help;
 };
 inline constexpr std::array<Save, 4> kSaves{{
-    {"Metal Gear Ac!d", "game.save_acid", "ULUS10006", "The title finds a Metal Gear Ac!d save and gives its unit."},
-    {"Metal Gear Ac!d 2", "game.save_acid2", "ULUS10077", "The title finds a Metal Gear Ac!d 2 save and gives its unit."},
+    {"Metal Gear Ac!d", "game.save_acid", "ULUS10006", "The title finds a Metal Gear Ac!d save and gives Teliko."},
+    {"Metal Gear Ac!d 2", "game.save_acid2", "ULUS10077", "The title finds a Metal Gear Ac!d 2 save and gives Venus."},
     {"Digital Graphic Novel", "game.save_dgn", "ULUS10108",
-     "The title finds a Metal Gear Solid Digital Graphic Novel save and gives its unit."},
+     "The title finds a Metal Gear Solid Digital Graphic Novel save and gives Zero."},
     {"Portable Ops save 201", "game.save_po201", "ULUS10202201",
-     "The title finds a Portable Ops save named 201 and gives its unit."},
+     "The title finds a Portable Ops save named 201 and gives Gako."},
 }};
 inline std::array<bool, kSaves.size()> on{};
 
