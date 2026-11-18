@@ -666,11 +666,29 @@ static int account(client_t *c, uint16_t command, const uint8_t *payload, size_t
         for (int i = 0; i < user_count && !user; i++)
             if (!strcasecmp(users[i].name, name))
                 user = &users[i];
-        if (user)
-            hmac_md5(expected, name, strlen(name), c->challenge, c->challenge_length,
-                     user->password, strlen(user->password));
-        if (!user || length < 32 || memcmp(expected, plain + 16, 16)) {
-            printf("account %s login refused for '%s'\n", c->peer, name);
+        /* PO's keyboard enters the password in capitals, as it does the name
+         * (seen: a login as "posnake"/"portable1" hashed "POSNAKE"/"PORTABLE1"),
+         * so the password in capitals is accepted too. */
+        int ok = 0;
+        if (user && length >= 32) {
+            char upper[sizeof user->password];
+            size_t n = strlen(user->password);
+            for (size_t i = 0; i <= n; i++)
+                upper[i] = (char)toupper((unsigned char)user->password[i]);
+            hmac_md5(expected, name, strlen(name), c->challenge, c->challenge_length, user->password, n);
+            ok = !memcmp(expected, plain + 16, 16);
+            hmac_md5(expected, name, strlen(name), c->challenge, c->challenge_length, upper, n);
+            ok |= !memcmp(expected, plain + 16, 16);
+        }
+        if (!ok) {
+            printf("account %s login refused for '%s' (%s; %zu bytes, hash ", c->peer, name,
+                   !user ? "no such account" : "wrong password", length);
+            for (int i = 16; i < 32; i++)
+                printf("%02x", plain[i]);
+            printf(", challenge ");
+            for (size_t i = 0; i < c->challenge_length; i++)
+                printf("%02x", c->challenge[i]);
+            printf(")\n");
             put_u32(reply, 0xFFFFFFFF);
             send_message(c, 0x3004, reply, sizeof reply);
             return 1;
