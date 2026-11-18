@@ -41,6 +41,30 @@ Some payloads are Blowfish-encrypted (ECB, each 8-byte block as two big-endian
 words; key: 56 bytes at EBOOT 0x16d998; 0x142b7c, mode 0 encrypts and 1
 decrypts). `server/mpo_server.c` implements it.
 
+## PO's forms (ORIGINAL)
+
+PO, and PO+ in its ORIGINAL modes, send PO's forms of some commands; the
+server answers each in the same form and keeps two pools: a client sending
+`2005`, `3040`, `41xx` or `4300`-`4312` sees and joins only games made with
+`4310`, the others only games made with `4b10`. Layouts against PO+'s forms
+(read in PO+ US, which has both):
+
+| PO's form | PO+'s | Difference |
+|---|---|---|
+| 2005 → 2002-2004 | 2805 → 2802-2804 | server entries 45 bytes: without the last u32 (0x134d64) |
+| 3040 → 3041 | 3840 → 3841 | 24 bytes: no u8 after the name (0x136190) |
+| 4100 → 4101, 4104, 4105 | 4900 → 4901, 4904, 4905 | two statistics pages, not three |
+| 4102 → 4103 | 4902 → 4903 | the same |
+| 4300 → 4301-4303 | 4b00 → 4b01-4b03 | entries 45 bytes: without the three u32 after byte 21 and the last byte (0x13a740) |
+| 4304, 4306 | 4b04, 4b06 | the same here (zero) |
+| 4310 → 4311 | 4b10 → 4b11 | settings 310 bytes padded to 312: without struct 0x2fc-0x300 (0x13c22c) |
+| 4312 → 4313 | 4b12 → 4b13 | without the three u32 after 0xa7 and the five bytes 0x2fc-0x300 (0x13cc04) |
+
+The other commands (`3001`, `3003`, `4316`, `4320`, `4322`, `434x`, `438x`,
+`439x`, `4700`) are the same in both. PO's player record lacks the `+0xA6C`
+block and its two player lists hold 16 ids (see the encyclopedia's online
+page); the server sends zeros there.
+
 ## Gate (5731)
 
 | Command | Dir | Payload |

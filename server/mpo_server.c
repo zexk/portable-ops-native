@@ -504,6 +504,7 @@ typedef struct {
     size_t challenge_length;
     char ip[16];      /* the peer's address: a host's public address in 4321 */
     uint8_t lan[18];  /* from 4700: LAN address[16], u16 game port */
+    int original;     /* speaks PO's forms: PO, or PO+ in its ORIGINAL modes */
 } client_t;
 
 static client_t clients[MAX_CLIENTS];
@@ -518,6 +519,7 @@ typedef struct {
     user_t *user;
     char ip[16];
     uint8_t lan[18];
+    int original;  /* created with 4310 (PO's form) rather than 4b10 */
     uint8_t settings[SETTINGS_SIZE];
 } game_t;
 
@@ -578,22 +580,26 @@ static char *trim(char *s) {
 
 static int gate(client_t *c, uint16_t command, const uint8_t *payload, size_t length) {
     (void)payload, (void)length;
-    if (command == 0x2805) {
+    if (command == 0x2805 || command == 0x2005) {
+        /* 2005, PO's form, is answered by 2002-2004 with 45-byte entries:
+         * 2803's without the last u32 (PO+ US parses them at 0x134d64). */
+        const int original = command == 0x2005;
+        const size_t size = original ? 45 : 49;
         static const struct { const char *name; uint16_t port, kind; } servers[] = {
             {"GATE", GATE_PORT, 1}, {"ACCOUNT", ACCOUNT_PORT, 2}, {"SOLID_SNAKE", LOBBY_PORT, 4}};
         uint8_t list[160] = {0};
-        send_u32(c, 0x2802, 0);
+        send_u32(c, original ? 0x2002 : 0x2802, 0);
         for (int i = 0; i < 3; i++) {
             /* 49 bytes, unaligned: the address field is 15 bytes. */
-            uint8_t *e = list + 49 * i;
+            uint8_t *e = list + size * i;
             put_u32(e, i), put_u32(e + 4, i);
             put_fixed(e + 8, servers[i].name, 16);
             put_fixed(e + 24, address, 15);
             e[39] = servers[i].port >> 8, e[40] = (uint8_t)servers[i].port;
             e[42] = 1, e[44] = (uint8_t)servers[i].kind;
         }
-        send_message(c, 0x2803, list, sizeof list);
-        send_u32(c, 0x2804, 0);
+        send_message(c, original ? 0x2003 : 0x2803, list, original ? 3 * size : sizeof list);
+        send_u32(c, original ? 0x2004 : 0x2804, 0);
     } else if (command == 0x2008) {
         /* news.txt: blocks separated by blank lines, each "date | title" then the body. */
         char *text = (char *)content("news.txt", NULL), *blocks[64];
@@ -677,11 +683,13 @@ static int account(client_t *c, uint16_t command, const uint8_t *payload, size_t
         printf("account %s login '%s' id %u\n", c->peer, name, user->id);
         memcpy(reply + 4, user->token, 16);
         send_message(c, 0x3004, reply, sizeof reply);
-    } else if (command == 0x3840 && c->user) {
+    } else if ((command == 0x3840 || command == 0x3040) && c->user) {
+        /* 3041, PO's form, ends after the name (0x136190; 3841 at 0x136350
+         * reads a u8 more). */
         uint8_t reply[32] = {0};
         put_u32(reply + 4, c->user->id);
         put_fixed(reply + 8, c->user->player, 16);
-        send_message(c, 0x3841, reply, sizeof reply);
+        send_message(c, command + 1, reply, command == 0x3040 ? 24 : sizeof reply);
     } else if (command == 0x3042) {
         send_u32(c, 0x3043, 0);
         send_u32(c, 0x3045, 0);
@@ -711,15 +719,17 @@ enum { S_NAME = 0, S_COMMENT = 16, S_LOCKED = 144, S_PASSWORD = 145, S_A7 = 161,
 static const signed char DETAIL_RULES[] = {
     32, 1, 1, 1, 4, 4, 4, 1, 1, -1, 4, -4, 2, -2, 4, -4, 2, 1, 4, 75, -2, -4, -1, 2, 1, 2, 2, -4, 5};
 
-/* 4b13: u32 result, u32 game id, then the game's settings and players. */
+/* 4b13: u32 result, u32 game id, then the game's settings and players.
+ * 4313, PO's form (0x13cc04), lacks the three u32 after 0xa7 and the last
+ * five rule bytes (struct 0x2fc-0x300), as 4310 lacks them from 4b10. */
 static size_t game_details(uint8_t *out, const game_t *g) {
     const uint8_t *s = g->settings;
     put_u32(out + 4, g->id);
     memcpy(out + 8, s + S_NAME, 16);
     memcpy(out + 24, s + S_COMMENT, 128);
     out[152] = s[S_LOCKED], out[153] = s[S_A7];
-    size_t n = 154 + 12, from = S_RULES; /* struct 0x304, 0x308, 0x30c: zero */
-    for (size_t i = 0; i < sizeof DETAIL_RULES; i++) {
+    size_t n = 154 + (g->original ? 0 : 12), from = S_RULES; /* struct 0x304, 0x308, 0x30c: zero */
+    for (size_t i = 0; i < sizeof DETAIL_RULES - (g->original ? 1 : 0); i++) {
         int size = DETAIL_RULES[i];
         if (size > 0)
             memcpy(out + n, s + from, size), from += size;
@@ -753,6 +763,16 @@ static void game_entry(uint8_t *out, const game_t *g) {
     put_u32(out + 41, 100);       /* SaveMGO's value, as its host player's last u32 */
 }
 
+/* 4302, PO's form (0x13a740): 4b02's entry without its three u32 (bytes 22
+ * to 33) and its last byte, 45 bytes. */
+static size_t game_entry_for(uint8_t *out, const game_t *g) {
+    game_entry(out, g);
+    if (!g->original)
+        return 58;
+    memmove(out + 22, out + 34, 58 - 34);
+    return 45;
+}
+
 static void end_games(sock_t host) {
     for (int i = game_count - 1; i >= 0; i--)
         if (games[i].host == host) {
@@ -764,12 +784,15 @@ static void end_games(sock_t host) {
 /* The three 4904 and 4905 pages (700 bytes, u32 page first; 4905's at 4)
  * that follow 4901 and 4903: contents not understood, zero. */
 static void send_pages(client_t *c, uint8_t *buffer) {
-    for (uint32_t page = 0; page < 3; page++) {
+    /* PO's forms (4104, 4105) have two pages, and the request ends with the
+     * last one. */
+    const uint16_t base = c->original ? 0x4100 : 0x4900;
+    for (uint32_t page = 0; page < (c->original ? 2u : 3u); page++) {
         memset(buffer, 0, 700);
         put_u32(buffer, page);
-        send_message(c, 0x4904, buffer, 700);
+        send_message(c, base + 4, buffer, 700);
         put_u32(buffer, 0), put_u32(buffer + 4, page);
-        send_message(c, 0x4905, buffer, 700);
+        send_message(c, base + 5, buffer, 700);
     }
 }
 
@@ -792,11 +815,17 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         memcpy(reply + 4, user->token, 16);
         put_fixed(reply + 20, "RECORDING", 16);
         send_message(c, 0x3004, reply, 256);
+        return 1;
     } else if (!c->user) {
         return 0;
-    } else if (command == 0x4900) {
+    }
+    /* PO's forms of the player and game commands: 41xx for 49xx, 43xx for
+     * 4bxx. The client speaking them plays in the ORIGINAL pool. */
+    if ((command & 0xff00) == 0x4100 || (command >= 0x4300 && command <= 0x4312))
+        c->original = 1;
+    if (command == 0x4900 || command == 0x4100) {
         player_record(reply, c->user);
-        send_message(c, 0x4901, reply, 1024);
+        send_message(c, command + 1, reply, 1024);
         send_pages(c, reply);
     } else if (command == 0x4700) {
         /* u16, LAN address[16], u16 game port, u16 */
@@ -805,39 +834,44 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         send_u32(c, 0x4701, 0);
     } else if (command == 0x4702) {
         send_u32(c, 0x4703, 0);
-    } else if (command == 0x4b00) {
+    } else if (command == 0x4b00 || command == 0x4300) {
         /* u32 result, then games (one 4b02 each here; the client reads
          * entries until a message ends), then u32 result. */
-        send_u32(c, 0x4b01, 0);
+        send_u32(c, command + 1, 0);
         for (int i = 0; i < game_count; i++) {
-            game_entry(reply, &games[i]);
-            send_message(c, 0x4b02, reply, 58);
+            if (games[i].original != c->original)
+                continue;
+            send_message(c, command + 2, reply, game_entry_for(reply, &games[i]));
             memset(reply, 0, 58);
         }
-        send_u32(c, 0x4b03, 0);
-    } else if (command == 0x4b10) {
-        /* Create a game: Blowfish(settings), 320 bytes; 4b11 is u32 result. */
-        if (length < 320 || game_count == MAX_GAMES) {
-            send_u32(c, 0x4b11, 0xFFFFFFFF);
+        send_u32(c, command + 3, 0);
+    } else if (command == 0x4b10 || command == 0x4310) {
+        /* Create a game: Blowfish(settings), 315 bytes padded to 320; 4310,
+         * PO's form, 310 padded to 312. 4b11 or 4311 is u32 result. */
+        const size_t padded = command == 0x4310 ? 312 : 320;
+        if (length < padded || game_count == MAX_GAMES) {
+            send_u32(c, command + 1, 0xFFFFFFFF);
             return 1;
         }
         end_games(c->fd);
         game_t *g = &games[game_count++];
-        uint8_t plain[320];
-        memcpy(plain, payload, 320);
-        blowfish(plain, 320, 1);
+        uint8_t plain[320] = {0};
+        memcpy(plain, payload, padded);
+        blowfish(plain, padded, 1);
         memset(g, 0, sizeof *g);
         g->id = next_game++, g->host = c->fd, g->user = c->user;
+        g->original = command == 0x4310;
         memcpy(g->ip, c->ip, 16), memcpy(g->lan, c->lan, 18);
-        memcpy(g->settings, plain, SETTINGS_SIZE);
-        printf("lobby %s game %u '%.16s' by %s\n", c->peer, g->id, (char *)plain, c->user->player);
-        send_u32(c, 0x4b11, 0);
-    } else if (command == 0x4b12) {
+        memcpy(g->settings, plain, g->original ? 310 : SETTINGS_SIZE);
+        printf("lobby %s %s game %u '%.16s' by %s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
+               (char *)plain, c->user->player);
+        send_u32(c, command + 1, 0);
+    } else if (command == 0x4b12 || command == 0x4312) {
         game_t *g = length >= 4 ? game_by_id(get_u32(payload)) : NULL;
-        if (g)
-            send_message(c, 0x4b13, reply, game_details(reply, g));
+        if (g && g->original == c->original)
+            send_message(c, command + 1, reply, game_details(reply, g));
         else
-            send_u32(c, 0x4b13, 1);
+            send_u32(c, command + 1, 1);
     } else if (command == 0x4320) {
         /* Join: Blowfish(u32 game id, password[16]); 4321 is u32 result, the
          * host's public address[16] and port, LAN address[16] and port. */
@@ -845,7 +879,7 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         memcpy(plain, payload, length < 24 ? length : 24);
         blowfish(plain, 24, 1);
         game_t *g = game_by_id(get_u32(plain));
-        if (!g || (g->settings[S_LOCKED] == 1 &&
+        if (!g || g->original != c->original || (g->settings[S_LOCKED] == 1 &&
                    strncmp((char *)plain + 4, (char *)g->settings + S_PASSWORD, 16))) {
             printf("lobby %s join of game %u refused\n", c->peer, get_u32(plain));
             send_u32(c, 0x4321, 1);
@@ -870,24 +904,24 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
     } else if (command == 0x4316 || command == 0x4398) {
         /* Hosting began; the host's periodic u32 and (user id, value) pairs. */
         send_u32(c, command + 1, 0);
-    } else if (command == 0x4902) {
+    } else if (command == 0x4902 || command == 0x4102) {
         user_t *user = length >= 4 ? user_by_id(get_u32(payload)) : NULL;
         if (user)
             player_record(reply + 4, user);
-        send_message(c, 0x4903, reply, 512);
+        send_message(c, command + 1, reply, 512);
         send_pages(c, reply); /* SaveMGO follows 4903 with them too; the client waits for them */
     } else if (command == 0x43b0 || command == 0x43b2 || command == 0x43b4) {
         send_u32(c, command + 1, 0);
     } else if (command == 0x43a0) {
         send_message(c, 0x43a1, NULL, 0);
-    } else if (command == 0x4b04) {
+    } else if (command == 0x4b04 || command == 0x4304) {
         /* The host's saved game settings (read at EBOOT 0x13b5a4): none yet. */
         uint8_t settings[0x318] = {0};
         blowfish(settings, sizeof settings, 0);
-        send_message(c, 0x4b05, settings, sizeof settings);
-    } else if (command == 0x4b06) {
+        send_message(c, command + 1, settings, sizeof settings);
+    } else if (command == 0x4b06 || command == 0x4306) {
         /* More saved settings (0x13be6c), unencrypted: none yet. */
-        send_message(c, 0x4b07, reply, 0xd8);
+        send_message(c, command + 1, reply, 0xd8);
     } else if (command >= 0x4000 && command < 0x5000 && command % 2 == 0) {
         /* Not understood yet: answer "ok" with nothing, and say so. */
         printf("lobby %s auto-reply %04x to %04x ", c->peer, command + 1, command);
