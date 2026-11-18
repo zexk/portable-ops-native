@@ -5,6 +5,9 @@
 - Accept PPSSPP texture packs using the legacy `quick` hash, including
   packs that omit the hash setting. Match their texture keys at runtime
   and show the correct hash name in the import screen.
+- Mouse camera (PO): sideways mouse motion turns the third-person camera by
+  its own degrees, without the stick's speed limit or its lag.
+  `MGSPO_MOUSE_VIA_STICK=1` restores the old path.
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 

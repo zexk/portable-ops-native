@@ -47,6 +47,10 @@ struct CameraAddresses {
 struct CameraState {
     CameraAddresses addresses;
     psprecomp::Runtime::RecompiledFunction player_input = nullptr;
+    // The camera's orbit yaw (s16, 65536 a turn) where the mouse turns it
+    // directly; 0 sends the mouse through the camera stick instead.
+    std::uint32_t orbit_yaw = 0u;
+    float orbit_turn = 0.0f;  // units the next camera update adds to it
 };
 inline CameraState camera_state;
 
@@ -110,11 +114,20 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // comes first, so a quick swipe turns it as far, only over more frames.
     static float carried_yaw = 0.0f;
     static float carried_pitch = 0.0f;
-    const float motion_yaw = carried_yaw + (mouse.yaw_degrees + touch.yaw_degrees) * kInputPerDegree;
+    // Where the orbit's yaw is known, the mouse's yaw turns it by its own
+    // degrees in the camera update: the stick's limit of 126 a frame capped
+    // a mouse at a full tilt's speed, and the orbit's carried-over turn made
+    // it lag (#7). <prefix>_MOUSE_VIA_STICK keeps the stick path.
+    static const bool via_stick = portablekit::hle_extension::env("MOUSE_VIA_STICK") != nullptr;
+    const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick;
+    const float orbit_degrees = direct_yaw ? mouse.yaw_degrees : 0.0f;
+    const float motion_yaw = carried_yaw + (mouse.yaw_degrees - orbit_degrees + touch.yaw_degrees) * kInputPerDegree;
     const float motion_pitch = carried_pitch + (mouse.pitch_degrees + touch.pitch_degrees) * kInputPerDegree;
     carried_yaw = 0.0f;
     carried_pitch = 0.0f;
-    if (stick.yaw == 0.0f && stick.pitch == 0.0f && motion_yaw == 0.0f && motion_pitch == 0.0f) return;
+    if (stick.yaw == 0.0f && stick.pitch == 0.0f && motion_yaw == 0.0f && motion_pitch == 0.0f &&
+        orbit_degrees == 0.0f)
+        return;
     const std::uint32_t pad = camera_state.addresses.pad;
     // Where the game clears the camera stick, it stays clear.
     if (action(memory, player, 0x13bu) || action(memory, player, 0x79u)) return;
@@ -156,8 +169,22 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // What the input step does last with the camera stick it filled: mark it
     // held, and while it turns sideways have the movement's reference follow
     // the camera, so Snake walks where the turned camera looks.
-    if (x != 0.0f || y != 0.0f) memory.store32(player + 0x44u, memory.load32(player + 0x44u) | 0x40u);
-    if (static_cast<std::int8_t>(x) != 0) set_action(runtime, ctx, player, 0xd7u);
+    if (x != 0.0f || y != 0.0f || orbit_degrees != 0.0f)
+        memory.store32(player + 0x44u, memory.load32(player + 0x44u) | 0x40u);
+    if (static_cast<std::int8_t>(x) != 0 || orbit_degrees != 0.0f) set_action(runtime, ctx, player, 0xd7u);
+    // Half a turn at most waits, should the camera update not come.
+    camera_state.orbit_turn =
+        std::clamp(camera_state.orbit_turn + orbit_degrees * (65536.0f / 360.0f), -32768.0f, 32768.0f);
+}
+
+// Before the camera update: the mouse's yaw onto the orbit, whole units, the
+// rest kept. The orbit step then applies the stage's limits to the result.
+inline void turn_orbit(psprecomp::GuestMemory &memory, std::uint32_t camera) {
+    const float whole = std::trunc(camera_state.orbit_turn);
+    if (whole == 0.0f || camera_state.orbit_yaw == 0u || !memory.contains(camera, 0x400u)) return;
+    camera_state.orbit_turn -= whole;
+    const std::uint32_t at = camera + camera_state.orbit_yaw;
+    memory.store16(at, static_cast<std::uint16_t>(memory.load16(at) + static_cast<std::int32_t>(whole)));
 }
 
 // The stick is read where the game reads its own; motion sources (mouse,
@@ -404,6 +431,7 @@ inline void camera_update(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexConte
         update.around(rt, ctx, {});
         return;
     }
+    turn_orbit(static_cast<psprecomp::Runtime &>(rt).memory(), ctx.gpr[4]);
     if (portablekit::settings::current().camera_follow) {
         update.original(rt, ctx);
         return;
@@ -417,8 +445,11 @@ inline void camera_update(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexConte
     });
 }
 
-inline void install_camera_follow(psprecomp::Runtime &runtime, std::uint32_t update) {
+// `orbit_yaw`: the camera's orbit yaw offset, for the mouse to turn it
+// directly (turn_orbit); 0 where it is not known.
+inline void install_camera_follow(psprecomp::Runtime &runtime, std::uint32_t update, std::uint32_t orbit_yaw = 0u) {
     if (!camera_follow_state.update.install(runtime, update, &camera_update, "mgs_camera_update")) return;
+    camera_state.orbit_yaw = orbit_yaw;
     std::cout << "[camera-follow] the camera's follow rule is controlled at update 0x" << std::hex
               << update << std::dec << std::endl;
 }

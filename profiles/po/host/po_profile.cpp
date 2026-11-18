@@ -42,6 +42,9 @@ constexpr mgs::CameraAddresses kCamera{0x08804000u + 0xB12F8u, 0x08804000u + 0x2
 
 // The camera actor's update, reached through the actor dispatcher.
 constexpr std::uint32_t kCameraUpdate = 0x08804000u + 0x10D304u;
+// The orbit's yaw in the camera (s16, 65536 a turn), turned by the orbit
+// step 0x10DD08 from its carried turn at +0x32C.
+constexpr std::uint32_t kOrbitYaw = 0x328u;
 
 // The view builder and the x scale it loads.
 constexpr mgs::WidescreenAddresses kWidescreen{0x08804000u + 0x41124u, 0x08804000u + 0x1E5728u};
@@ -93,7 +96,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     // byte for byte the same routine as PO+'s.
     mgs::install_savempo_mark(runtime, {0x08804000u + 0x1BF684u, 0x08804000u + 0x1B86CCu});
     mgs::install_camera(runtime, kCamera);
-    mgs::install_camera_follow(runtime, kCameraUpdate);
+    mgs::install_camera_follow(runtime, kCameraUpdate, kOrbitYaw);
     mgs::install_model_trace(runtime, 0x08804000u + 0x45EA4u, 0x08804000u + 0x45954u);
     mgs::install_camera_trace(runtime, kCameraUpdate);
     mgs::install_look(runtime, 0x08804000u + 0x10A4D8u, 0x08804000u + 0x1F0FD8u);
