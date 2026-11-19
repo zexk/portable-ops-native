@@ -3,9 +3,10 @@
 
 usage: scripts/stage-sweep.py po|po-eu|po-jp|pop|pop-eu|pop-jp DATA_DIR [SECONDS] [JOBS] [STAGE...]
 
-Each stage is reached by redirecting the title's stage request to it
+Most stages are reached by redirecting the title's stage request to them
 (<prefix>_STAGE_REDIRECT=title=<stage>, through r_main01 where the
-release loads it after the title), headless (<prefix>_NO_RENDER,
+release loads it after the title). Startup resident modules are checked
+during startup. Runs are headless (<prefix>_NO_RENDER,
 <prefix>_NO_AUDIO) and with PSPRECOMP_NO_INTERPRETER=1, for SECONDS (40) of
 real time, JOBS (2) at once. A stage passes when the game asked for it, a
 stage image found its corpus after that, and nothing stopped the run; code
@@ -39,14 +40,17 @@ def disc_stages(disc):
                    if path.startswith('/psp_game/usrdir/stage/') and path.endswith('.prx')})
 
 
-def run(program, prefix, profile, stage, seconds):
+def run(program, prefix, profile, edition, stage, seconds):
     env = dict(os.environ, PSPRECOMP_NO_INTERPRETER='1')
+    european = edition in ('po-eu', 'pop-eu')
+    startup = stage == 'r_main01' or (european and stage == 'r_title')
+    redirect = '' if startup else 'title=' + stage
+    # European releases normally load r_main01 after the title. Load its layouts
+    # before a forced start, keeping the native boot path for r_title.
+    if european and stage != 'r_title':
+        redirect = 'r_title=r_main01' + (',' + redirect if redirect else '')
     env.update({prefix + 'DATA_DIR': str(profile), prefix + 'NO_RENDER': '1', prefix + 'NO_AUDIO': '1',
-                # PO EU loads its resident module r_main01 after the title, not
-                # before it (init, r_title, title): skipping the title skipped it,
-                # and stages read its layouts through a null pointer. Its r_title
-                # loads r_main01 instead; no other release asks for r_title first.
-                prefix + 'STAGE_REDIRECT': 'r_title=r_main01,title=' + stage})
+                prefix + 'STAGE_REDIRECT': redirect})
     process = subprocess.Popen([str(program)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, errors='replace')
     try:
@@ -60,7 +64,8 @@ def run(program, prefix, profile, stage, seconds):
     requested = next((i for i, line in enumerate(lines) if line == '[presence] stage ' + stage
                       or line.startswith('[presence] stage ' + stage + ' ')), None)
     missing = [line for line in lines if 'No recompiled function registered' in line]
-    stopped = [line for line in lines if line.startswith('Runtime stopped:')]
+    stopped = [line for line in lines if line.startswith(
+        ('Runtime stopped:', f'{program.name} error:'))]
     if missing:
         return 'FAIL', missing[0]
     if requested is None:
@@ -96,7 +101,7 @@ def main():
         def sweep(stage):
             profile = free.pop()
             try:
-                return stage, run(program, prefix, profile, stage, seconds)
+                return stage, run(program, prefix, profile, edition, stage, seconds)
             finally:
                 free.append(profile)
 

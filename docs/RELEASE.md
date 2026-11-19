@@ -23,13 +23,25 @@ certification are out of scope. Multiplayer is labelled experimental.
    the stage images and the modules as [BUILDING.md](BUILDING.md) describes,
    then build. Stage code comes from `profiles/templates/`, which all
    editions share: generate every edition before building any.
-3. Sweep every stage with the interpreter off:
-   `scripts/stage-sweep.py <edition> <installed data folder>`. On rc3 the
-   stages that do not pass are the same set on every edition (online maps,
-   the online and Game Sharing menus, `cyberval2`, `flashdemo`, a few story
-   stages that need a save, and the resident `r_*` modules swept on their
-   own; the European editions also fail `r_main02` there, and PO EU
-   `r_title`). Any other change is a regression.
+3. Run `scripts/stage-sweep.py <edition> <installed data folder>` with the
+   interpreter off. It checks `r_main01` during boot, and the European
+   editions' `r_title` on its normal boot path. Most other stages start by redirecting
+   the title request. Online maps, network and Game Sharing menus,
+   `cyberval2`, `flashdemo`, several story stages, and some resident modules
+   stop on that forced path. The European editions also fail to start
+   `r_main02` directly. Verify those stages through their normal game
+   transitions with `PSPRECOMP_NO_INTERPRETER=1`.
+
+   PO+ US (`ULUS-10290` 1.01) reached `ntconnect`, `r_net01`,
+   `ntmenu2`, and both Communications Base variants on Linux with the
+   interpreter off. The + lobby loaded `n01kai`. A local ORIGINAL room
+   hosted by PO US loaded `n01` on the PO+ client. Both maps used
+   recompiled code at `0x08B9CC00`. The sweep stops when it redirects
+   the title directly to either map, `r_net01`, or `ntmenu2`.
+
+   PO US (`ULUS-10202` 1.02) also hosted `n01` on Linux with the
+   interpreter off after building the online `ntmenu2` and `n01`
+   overlays at `0x08BFA200`.
 4. Package with `scripts/package-linux.sh <edition>` and
    `scripts/package-windows.py <edition>`. Packaging checks module identities
    (every overlay library and the templates library), the dependency closure,

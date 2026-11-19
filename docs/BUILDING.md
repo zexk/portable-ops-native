@@ -81,7 +81,13 @@ python3 scripts/stage-images.py pop /path/to/pop.iso out/stages-pop-online 0x08B
     ntmenu2 n01 n01kai ... n25 editmsg browser apscan gpstest
 ```
 
-PO's online base has not been observed yet.
+PO US 1.02 loads `ntmenu2` and `n01` at `0x08BFA200` when hosting an
+ORIGINAL room. Generate the startup and linked images for that path:
+
+```sh
+python3 scripts/stage-images.py po /path/to/po.iso out/stages-po-online 0x08BFA200 ntmenu2 n01
+python3 scripts/add-modules.py po out/stages-po-online
+```
 
 Capture other loaded modules during play, then compile the dumps:
 
