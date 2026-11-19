@@ -28,7 +28,8 @@ certification are out of scope. Multiplayer is labelled experimental.
    stages that do not pass are the same set on every edition (online maps,
    the online and Game Sharing menus, `cyberval2`, `flashdemo`, a few story
    stages that need a save, and the resident `r_*` modules swept on their
-   own). Any other change is a regression.
+   own; the European editions also fail `r_main02` there, and PO EU
+   `r_title`). Any other change is a regression.
 4. Package with `scripts/package-linux.sh <edition>` and
    `scripts/package-windows.py <edition>`. Packaging checks module identities
    (every overlay library and the templates library), the dependency closure,
