@@ -229,6 +229,17 @@ def main():
             code = stage_code(prx, rlc, edition, linked=linked)
             path = out / ('mod%08X_mgp_stage_%016X.bin' % (EDITIONS[edition]['stage'], fnv1a64(code)))
             path.write_bytes(code)
+            # The words that change when the stage or the engine moves: the
+            # relocated ones, offsets a line (.relocs, for psp_recomp --templates).
+            # Linked again with both bases moved by amounts that change every
+            # half of a HI16/LO16 pair.
+            saved = EDITIONS[edition]
+            EDITIONS[edition] = {'stage': saved['stage'] + 0x41234,
+                                 'engine': tuple(base + 0x105678 for base in saved['engine'])}
+            moved = stage_code(prx, rlc, edition, linked=linked)
+            EDITIONS[edition] = saved
+            path.with_suffix('.relocs').write_text(''.join(
+                '%X\n' % at for at in range(0, len(code) & ~3, 4) if code[at:at + 4] != moved[at:at + 4]))
             # module_start need not have a prologue the analyzer recognises.
             entry = EDITIONS[edition]['stage'] + struct.unpack_from('<I', prx, 0x18)[0]
             path.with_suffix('.entry').write_text('0x%08X\n' % entry)
