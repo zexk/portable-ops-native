@@ -35,6 +35,28 @@ modules and hook state all need explicit capture and restore. Start with a
 versioned snapshot at a quiet boundary (no network session, no file being
 written); rewind needs a policy for disk side effects as well.
 
+## Android
+
+Planned after the region and network work (2026-11-19). PortableKit's
+Android path has shipped in another port (Yakumo): `libmain.so` from the NDK
+with `-DPORTABLEKIT_ANDROID_APP=ON`, `packaging/android/build_apk.sh` (no
+Gradle), overlays extracted as `libovl*.so` (the template library is
+`libovl_templates.so`), touch controls, the document picker for the disc and
+saves, phone defaults, a pipeline cache and performance hints. Nothing in the
+port, its generated code or its templates is x86-only, and nothing is
+compiled at run time.
+
+Missing here: an NDK build per edition (the corpus and the templates compile
+again for arm64), an Android packaging script with app ids, names and icons
+(one APK per edition is about 250 to 300 MB, twice that once its libraries
+are extracted), the Peace Walker import through the document picker (its
+folder browser reads paths, which scoped storage refuses; the Master
+Collection source does not apply), and Discord status hidden (no local
+Discord socket). Unverified: loading overlays without host exports and the
+template library on Android, PO's speed and interpolation on phone GPUs, the
+touch layout for what PO uses (L/R, camera drag, quick equip's D-pad). First
+step: one APK, PO US, to measure size and speed on the user's phone.
+
 ## Frame interpolation: briefing area list
 
 Letters of the briefing's area list pop out one by one while it scrolls
