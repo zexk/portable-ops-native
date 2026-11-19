@@ -114,11 +114,23 @@ constexpr OtherGameSaves kPortableOpsSaveFolders[] = {{"ULUS10202", "PortableOps
 #endif
 constexpr std::span<const OtherGameSaves> kPortableOpsSaves{kPortableOpsSaveFolders};
 
-#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
 // The item wheel and the pad (quick_equip.hpp), US 1.01: PO's engine
 // functions matched by instruction shape, the data through the code that
 // reads it; the buttons sit 8 bytes further into the control settings and
-// the refusal sound is 0x17A.
+// the refusal sound is 0x17A (JP 0x17D). EU and JP mapped from US with
+// tools/portable-ops/align.py; their pad, globals and action flags agree
+// with the release table above.
+#if defined(MGS_REGION_EU)
+constexpr mgs::quick_equip::Addresses kQuickEquip{
+    kBase + 0x44B84u, kBase + 0x1E6934u, kBase + 0x1CCB30u, kBase + 0x17A6D0u, kBase + 0x2999D0u,
+    kBase + 0x9D378u, kBase + 0x9FB14u, kBase + 0x9E100u,  kBase + 0xA1934u,  kBase + 0xA051Cu,
+    kBase + 0xA09FCu, kBase + 0xB8BE4u, kBase + 0xF7E4u,   0x17Au,            8u};
+#elif defined(MGS_REGION_JP)
+constexpr mgs::quick_equip::Addresses kQuickEquip{
+    kBase + 0x43FD0u, kBase + 0x1E2D14u, kBase + 0x1C696Cu, kBase + 0x1732B0u, kBase + 0x295DB0u,
+    kBase + 0x9C08Cu, kBase + 0x9E818u, kBase + 0x9CE14u,  kBase + 0xA0540u,  kBase + 0x9F220u,
+    kBase + 0x9F68Cu, kBase + 0xB75A4u, kBase + 0xF53Cu,   0x17Du,            8u};
+#else
 constexpr mgs::quick_equip::Addresses kQuickEquip{
     kBase + 0x44038u, kBase + 0x1E1C64u, kBase + 0x1C62ACu, kBase + 0x1731F0u, kBase + 0x294D00u,
     kBase + 0x9C14Cu, kBase + 0x9E8D8u, kBase + 0x9CED4u,  kBase + 0xA0600u,  kBase + 0x9F2E0u,
@@ -175,9 +187,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
     mgs::discord::install("1572696625606823976");
-#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
     mgs::quick_equip::install(runtime, kQuickEquip);
-#endif
 #if defined(MGS_REGION_JP)
     mgs::eamusement::install();
 #endif
@@ -235,9 +245,7 @@ const GameProfile &game() {
             +[] {
                 mgs::boot_skip::draw();
                 mgs::analog_stalk::draw();
-#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
                 mgs::quick_equip::draw();
-#endif
                 mgs::discord::draw();
 #if defined(MGS_REGION_JP)
                 mgs::eamusement::draw();
@@ -247,9 +255,7 @@ const GameProfile &game() {
             +[] {
                 mgs::boot_skip::reset();
                 mgs::analog_stalk::reset();
-#if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
                 mgs::quick_equip::reset();
-#endif
                 mgs::discord::reset();
 #if defined(MGS_REGION_JP)
                 mgs::eamusement::reset();
