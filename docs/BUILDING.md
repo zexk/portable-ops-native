@@ -60,12 +60,14 @@ stage or the engine moves), and `add-modules.py` then recompiles the image as
 templates: one per function, named by a hash of its code, pooled in
 `profiles/templates/` for every edition of both games. A stage's own library
 keeps its functions' tables and one dispatcher; the code is in one
-`templates` library beside the overlays. The same function in another stage, at another
-base (PO+'s online stages), in another region or in the other game is the
-same template, compiled once. On 2026-11-19, PO NA 1.02's 182 stage images
-held 162,296 functions and 7,217 distinct templates: its overlay directory
-went from 684 MB to 97 MB, with the same guest time in st01t2 within the
-noise of four runs. Run one `add-modules.py` at a time: the pool is shared.
+`templates` library beside the overlays. The same function in another stage,
+at another base (PO+'s online stages), in another region or in the other
+game is the same template, compiled once. The six editions' 1,402 stage
+images come to 22,263 templates (a 186 MB library); each edition's own
+tables are 19 to 20 MB for PO and 49 to 54 MB for PO+, where PO NA's stage
+libraries alone were 684 MB before. Guest time in st01t2 is unchanged within
+the noise of several runs. Run one `add-modules.py` at a time: the pool is
+shared.
 Images without `.relocs` (module dumps) are built as before; a stage already
 built from templates stays so.
 

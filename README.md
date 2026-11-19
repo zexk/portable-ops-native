@@ -125,6 +125,9 @@ Protocol: [server/PROTOCOL.md](server/PROTOCOL.md).
 - Peace Walker features and multiplayer are experimental.
 - Windows builds have been tested under Wine; native Windows acceptance and
   full campaign testing are pending.
+- The European and Japanese editions are new and not yet tried in game.
+- GAME SHARING on PO's title menu ends at once: every player runs the full
+  game, so use FREE VS for the same matches.
 
 For bug reports, include the build revision (`--version`), game edition, OS,
 GPU/driver and steps to reproduce. See [SUPPORT.md](SUPPORT.md).

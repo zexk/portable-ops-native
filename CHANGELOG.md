@@ -119,7 +119,7 @@
 - Identified six unimplemented imports affecting date formatting, dialog
   cancellation, thread wakeups and access-point scanning. Only wakeup
   cancellation is confirmed reached in the existing Wine smoke; effects on
-  gameplay remain unverified. See [import audit](docs/release-import-audit.md).
+  gameplay remain unverified.
 
 Preliminary prerelease. Native Windows and clean-machine setup, full
 gameplay coverage and multiplayer acceptance remain pending. Hardware

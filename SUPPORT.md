@@ -11,17 +11,16 @@ Extract the entire archive, then open `PortableOpsNative` or
 and fonts beside it. First-run setup asks for the supported ISO. No compiler
 or source checkout is needed by players.
 
-Supported package inputs are North American PO 1.02 / ULUS-10202 and
-PO+ 1.01 / ULUS-10290. Other regions are not accepted by those packages.
-If setup cannot find a previously selected ISO, restore its path or run the
-program with `--install` and select it again.
+Each package accepts its own disc: PO 1.02 ULUS-10202 (North America),
+1.01 ULES-00645 (Europe) or 1.02 ULJM-05193 (Japan); PO+ 1.01 ULUS-10290,
+1.00 ULES-01003 or 1.03 ULJM-05261. If setup cannot find a previously
+selected ISO, restore its path or run the program with `--install` and select
+it again.
 
-User data normally lives at:
-
-| Edition | Linux | Windows |
-| --- | --- | --- |
-| PO | `~/.local/share/PortableOpsNative/ULUS10202/` | `%APPDATA%\PortableOpsNative\ULUS10202\` |
-| PO+ | `~/.local/share/PortableOpsPlusNative/ULUS10290/` | `%APPDATA%\PortableOpsPlusNative\ULUS10290\` |
+User data lives in a folder named after the disc id, under
+`~/.local/share/PortableOpsNative/` or `PortableOpsPlusNative/` on Linux and
+`%APPDATA%\PortableOpsNative\` or `PortableOpsPlusNative\` on Windows: for
+example `~/.local/share/PortableOpsNative/ULUS10202/`.
 
 Linux respects `XDG_DATA_HOME`. Custom `MGSPO_DATA_DIR` or `MGSPOP_DATA_DIR`
 settings override these locations. Saves live under `ms0/PSP/SAVEDATA/`. The
