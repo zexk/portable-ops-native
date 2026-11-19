@@ -19,6 +19,8 @@ std::filesystem::path portablekit::install::user_data_directory() { return {}; }
 portablekit::install::SettingsEntries portablekit::install::read_settings_file(const std::filesystem::path &) { return {}; }
 portablekit::camera::Rate portablekit::camera::rate(Source) { return {}; }
 portablekit::camera::Turn portablekit::camera::take(Source) { return {}; }
+portablekit::camera::Turn portablekit::camera::take() { return {}; }
+void portablekit::camera::discard() {}
 // Stand-in for the runtime's guest call: re-enter the address, then report
 // the return as the real stub does once the guest function has returned.
 psprecomp::Runtime *guest_runtime = nullptr;

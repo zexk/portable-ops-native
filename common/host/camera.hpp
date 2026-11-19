@@ -31,6 +31,7 @@
 #include <span>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace mgs {
 
@@ -51,6 +52,9 @@ struct CameraState {
     // directly; 0 sends the mouse through the camera stick instead.
     std::uint32_t orbit_yaw = 0u;
     float orbit_turn = 0.0f;  // units the next camera update adds to it
+    // The player's input step ran since the last frame, so it takes what the
+    // camera layer builds up (camera_frame).
+    bool input_ran = false;
 };
 inline CameraState camera_state;
 
@@ -107,9 +111,17 @@ inline void set_action(psprecomp::Runtime &runtime, const psprecomp::AllegrexCon
 inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::AllegrexContext &ctx, std::uint32_t player) {
     auto &memory = runtime.memory();
     using portablekit::camera::Source;
+    camera_state.input_ran = true;
     const portablekit::camera::Rate stick = portablekit::camera::rate(Source::Stick);
     const portablekit::camera::Turn mouse = portablekit::camera::take(Source::Mouse);
     const portablekit::camera::Turn touch = portablekit::camera::take(Source::Touch);
+    // The stick and the camera keys (one rate) as degrees at Camera speed
+    // over the real time since the last update.
+    const portablekit::camera::Turn held = portablekit::camera::take();
+    // First-person look reads the stick's own direction and push (radial_aim),
+    // so there it stays the stick as pushed; Camera speed is the third-person
+    // camera's.
+    const bool look = action(memory, player, 0xbau) || action(memory, player, 7u);
     // What the camera could not take last frame (it turns at most 126 a frame)
     // comes first, so a quick swipe turns it as far, only over more frames.
     static float carried_yaw = 0.0f;
@@ -118,16 +130,27 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // degrees in the camera update: the stick's limit of 126 a frame capped
     // a mouse at a full tilt's speed, and the orbit's carried-over turn made
     // it lag (#7). <prefix>_MOUSE_VIA_STICK keeps the stick path.
+    // First-person look has no orbit: there the mouse turns through the stick.
     static const bool via_stick = portablekit::hle_extension::env("MOUSE_VIA_STICK") != nullptr;
-    const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick;
-    const float orbit_degrees = direct_yaw ? mouse.yaw_degrees : 0.0f;
-    const float motion_yaw = carried_yaw + (mouse.yaw_degrees - orbit_degrees + touch.yaw_degrees) * kInputPerDegree;
+    const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick && !look;
+    float orbit_degrees = direct_yaw ? mouse.yaw_degrees : 0.0f;
+    // The stick turns the third-person camera through the camera stick, up to
+    // the most it takes in a frame; what Camera speed asks beyond that turns
+    // the orbit directly, as the mouse does.
+    float stick_yaw = look ? 0.0f : held.yaw_degrees * kInputPerDegree;
+    const float stick_pitch = look ? 0.0f : std::clamp(held.pitch_degrees * kInputPerDegree, -126.0f, 126.0f);
+    if (direct_yaw && std::fabs(stick_yaw) > 126.0f) {
+        orbit_degrees += (stick_yaw - std::copysign(126.0f, stick_yaw)) / kInputPerDegree;
+        stick_yaw = std::copysign(126.0f, stick_yaw);
+    }
+    stick_yaw = std::clamp(stick_yaw, -126.0f, 126.0f);
+    const float motion_yaw = carried_yaw + (mouse.yaw_degrees - (direct_yaw ? mouse.yaw_degrees : 0.0f) + touch.yaw_degrees) *
+                                               kInputPerDegree;
     const float motion_pitch = carried_pitch + (mouse.pitch_degrees + touch.pitch_degrees) * kInputPerDegree;
     carried_yaw = 0.0f;
     carried_pitch = 0.0f;
-    if (stick.yaw == 0.0f && stick.pitch == 0.0f && motion_yaw == 0.0f && motion_pitch == 0.0f &&
-        orbit_degrees == 0.0f)
-        return;
+    const bool pushed = look ? (stick.yaw != 0.0f || stick.pitch != 0.0f) : (stick_yaw != 0.0f || stick_pitch != 0.0f);
+    if (!pushed && motion_yaw == 0.0f && motion_pitch == 0.0f && orbit_degrees == 0.0f) return;
     const std::uint32_t pad = camera_state.addresses.pad;
     // Where the game clears the camera stick, it stays clear.
     if (action(memory, player, 0x13bu) || action(memory, player, 0x79u)) return;
@@ -135,8 +158,8 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
 
     // The nub's arithmetic: a byte each way from centre, at most -127, the
     // length over 127 at most 1, and a strength of 255 times that, nothing below 0x30.
-    float x = std::max(std::round(stick.yaw * 127.0f), -127.0f);
-    float y = std::max(std::round(stick.pitch * 127.0f), -127.0f);
+    float x = look ? std::max(std::round(stick.yaw * 127.0f), -127.0f) : std::round(camera_byte(stick_yaw));
+    float y = look ? std::max(std::round(stick.pitch * 127.0f), -127.0f) : std::round(camera_byte(stick_pitch));
     const auto add_motion = [](float &byte, float motion, float &carried) {
         if (motion == 0.0f) return;
         const float wanted = camera_input(byte) + motion;
@@ -172,9 +195,10 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     if (x != 0.0f || y != 0.0f || orbit_degrees != 0.0f)
         memory.store32(player + 0x44u, memory.load32(player + 0x44u) | 0x40u);
     if (static_cast<std::int8_t>(x) != 0 || orbit_degrees != 0.0f) set_action(runtime, ctx, player, 0xd7u);
-    // Half a turn at most waits, should the camera update not come.
+    // Half a turn at most waits, should the camera update not come. The
+    // orbit's yaw grows to the left: a turn to the right lowers it.
     camera_state.orbit_turn =
-        std::clamp(camera_state.orbit_turn + orbit_degrees * (65536.0f / 360.0f), -32768.0f, 32768.0f);
+        std::clamp(camera_state.orbit_turn - orbit_degrees * (65536.0f / 360.0f), -32768.0f, 32768.0f);
 }
 
 // Before the camera update: the mouse's yaw onto the orbit, whole units, the
@@ -187,8 +211,6 @@ inline void turn_orbit(psprecomp::GuestMemory &memory, std::uint32_t camera) {
     memory.store16(at, static_cast<std::uint16_t>(memory.load16(at) + static_cast<std::int32_t>(whole)));
 }
 
-// The stick is read where the game reads its own; motion sources (mouse,
-// touch) have nowhere to go yet and are dropped rather than left to build up.
 // Whether first person reads the two sticks the other way round, as the
 // game's choosers (look: 0xb20f4, move: 0xb1cec in PO) decide it.
 [[nodiscard]] inline bool first_person_swapped(psprecomp::GuestMemory &memory, std::uint32_t player) {
@@ -342,7 +364,14 @@ inline void install_look(psprecomp::Runtime &runtime, std::uint32_t component, s
     std::cout << "[look] first-person turn follows the stick at 0x" << std::hex << component << std::dec << std::endl;
 }
 
-inline void camera_frame(psprecomp::Runtime &) { portablekit::camera::discard(); }
+// Turns build up between the game's frames, and the player's input step takes
+// them (feed_camera_stick). Where it has not run since the last frame (a menu,
+// a cutscene, a load), nothing will, and they are dropped, so the camera does
+// not jump when it next runs. Dropping them every frame lost the mouse
+// whenever the camera step ran between it and the input step (Prediction).
+inline void camera_frame(psprecomp::Runtime &) {
+    if (!std::exchange(camera_state.input_ran, false)) portablekit::camera::discard();
+}
 
 inline bool camera_driving() { return camera_state.player_input != nullptr; }
 
