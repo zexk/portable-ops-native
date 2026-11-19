@@ -3,6 +3,7 @@
 // Experimental crouched locomotion, PO ULUS-10202 1.02. The native crouch
 // decision turns movement into a prone transition. Keep that decision's
 // other checks, but let PW's two loops supply the movement displacement.
+#include "po_release.hpp"
 #include "fulton_convert.hpp"
 #include "fulton_visuals.hpp"
 #include "guest_wrap.hpp"
@@ -18,8 +19,8 @@ using Bytes = std::vector<std::uint8_t>;
 using Context = psprecomp::AllegrexContext;
 using Runtime = psprecomp::Runtime;
 using Resume = std::function<void(Context &)>;
-constexpr std::uint32_t engine = 0x08804000u, decision = engine + 0x10174cu;
-constexpr std::uint32_t idle = engine + 0x10174cu, locomotion = engine + 0x105564u;
+constexpr std::uint32_t decision = po::at(0x10174cu);
+constexpr std::uint32_t idle = po::at(0x10174cu), locomotion = po::at(0x105564u);
 constexpr std::uint32_t archive_hash = 0x700e98u;
 constexpr std::uint32_t blend_ticks = 35u; // PO's default full-body transition (state +0x28).
 // With the Mk22 out, PO's upper layer (channel +0x80) plays sna_wp_mk22, whose
@@ -216,13 +217,13 @@ inline void release(psprecomp::CorpusRuntime &corpus, Context &ctx) {
 inline void prepare(Runtime &runtime, Context &ctx, Resume next) {
     if (attempted) { next(ctx); return; }
     attempted = true;
-    portablekit::hle_extension::call_guest(ctx, engine + 0x3a478u, {0u, std::uint32_t(bytes.size()), 0u},
+    portablekit::hle_extension::call_guest(ctx, po::at(0x3a478u), {0u, std::uint32_t(bytes.size()), 0u},
         [&runtime, next](auto &context, std::uint32_t buffer) {
             if (!buffer || !runtime.memory().contains(buffer, bytes.size())) {
                 enabled = false; status = "Could not allocate crouchwalk archive"; next(context); return;
             }
             runtime.memory().copy_in(buffer, bytes);
-            portablekit::hle_extension::call_guest(context, engine + 0x3bc8cu,
+            portablekit::hle_extension::call_guest(context, po::at(0x3bc8cu),
                 {buffer, 0x08000000u | archive_hash, 1u, std::uint32_t(bytes.size()), 0u},
                 [buffer, next](auto &loaded, std::uint32_t result) {
                     resource = result == 1 ? buffer : 0;
@@ -240,10 +241,10 @@ inline void start(Context &ctx, std::uint32_t block, int clip, std::uint32_t lay
     // which would put the walking loop back on with nothing to stop it.
     const std::uint32_t mask = layer ? upper_mask : 0x7ffffu;
     fulton_visuals::selecting_motion = true;
-    portablekit::hle_extension::call_guest(ctx, engine + 0x7f264u,
+    portablekit::hle_extension::call_guest(ctx, po::at(0x7f264u),
         {block, layer, std::uint32_t(clip), 0u, mask, 0u},
         [block, mask, layer, next](auto &started, std::uint32_t) {
-            portablekit::hle_extension::call_guest(started, engine + 0x7f69cu,
+            portablekit::hle_extension::call_guest(started, po::at(0x7f69cu),
                 {block, blend_ticks, mask, 0u, layer},
                 [next](auto &blended, std::uint32_t) {
                     fulton_visuals::selecting_motion = false;
@@ -292,11 +293,11 @@ inline void crouch_decision(psprecomp::CorpusRuntime &corpus, Context &ctx) {
     if (inner) { inner = false; original(corpus, ctx); return; }
     const auto player = ctx.gpr[4], work = ctx.gpr[5];
     if (!enabled || !memory.contains(player, 0xc00) || !memory.contains(work, 0x90) ||
-        memory.load32(engine + 0x2f7060u) != player) { original(corpus, ctx); return; }
+        memory.load32(po::at(0x2f7060u)) != player) { original(corpus, ctx); return; }
     owner = player; state = work;
-    portablekit::hle_extension::call_guest(ctx, engine + 0xb2024u, {player},
+    portablekit::hle_extension::call_guest(ctx, po::at(0xb2024u), {player},
         [&runtime, player, work](auto &context, std::uint32_t strength) {
-            portablekit::hle_extension::call_guest(context, engine + 0xb1e84u, {player},
+            portablekit::hle_extension::call_guest(context, po::at(0xb1e84u), {player},
                 [&runtime, player, work, strength](auto &before, std::uint32_t yaw) {
                     auto &memory = runtime.memory();
                     const auto first = memory.load16(player + 0x730), second = memory.load16(player + 0x73c);
@@ -351,7 +352,7 @@ inline void move(psprecomp::CorpusRuntime &corpus, Context &ctx) {
         return;
     }
     const auto actor = memory.load32(memory.load32(owner + 0x4c) + 0x28);
-    const std::array<std::uint32_t, 2> at{engine + 0x2f70bcu + actor * 0x70u, owner + 0xb84u};
+    const std::array<std::uint32_t, 2> at{po::at(0x2f70bcu) + actor * 0x70u, owner + 0xb84u};
     const std::array<std::uint32_t, 2> old{memory.load32(at[0]) & 2u, memory.load32(at[1]) & 2u};
     // 0x106898 gates root displacement on standing bit 1. Borrow that bit
     // for the movement phase only; crouch bit 2 and its collision state stay set.
@@ -390,11 +391,11 @@ inline void install(Runtime &runtime) {
     // An archive imported with the Mk.22's upper body, and the clip request
     // and release to hand layer 1 back through (after Fulton's, if it has them).
     has_upper = fulton_convert::get(bytes, 8) == 4;
-    original_request = runtime.registered_function(engine + 0x7f264u);
-    original_release = runtime.registered_function(engine + 0x7f634u);
+    original_request = runtime.registered_function(po::at(0x7f264u));
+    original_release = runtime.registered_function(po::at(0x7f634u));
     if (has_upper && original_request && original_release) {
-        runtime.register_function(engine + 0x7f264u, &request, "po_crouchwalk_motion_request");
-        runtime.register_function(engine + 0x7f634u, &release, "po_crouchwalk_motion_release");
+        runtime.register_function(po::at(0x7f264u), &request, "po_crouchwalk_motion_request");
+        runtime.register_function(po::at(0x7f634u), &release, "po_crouchwalk_motion_release");
     } else has_upper = false;
     std::cout << "[crouchwalk] enabled" << (has_upper ? " with the Mk22 upper body" : "") << std::endl;
 }

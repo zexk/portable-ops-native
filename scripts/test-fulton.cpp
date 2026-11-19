@@ -50,6 +50,7 @@ unsigned resets = 0;
 
 int main(int argc, char **argv) {
     using namespace mgs::fulton;
+    constexpr std::uint32_t engine = mgs::po::kEngine;  // the US release's addresses
     Memory memory;
     {
         std::vector<std::uint8_t> bank(0x200);

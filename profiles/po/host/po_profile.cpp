@@ -1,8 +1,9 @@
-// Everything PortableKit has to be told about Metal Gear Solid: Portable Ops
-// (USA, ULUS10202, disc version 1.02). The framework reads the rest out of the
-// executable. Values were read off the disc: the id and title from
-// PSP_GAME/PARAM.SFO, the hashes from the files, the tag from offset 0xD0 of
-// EBOOT.BIN, the image size from the ELF's program headers.
+// Everything PortableKit has to be told about Metal Gear Solid: Portable Ops.
+// One source for every release; the build picks one with MGS_REGION (US, EU or
+// JP), and po_release.hpp has each release's engine addresses. The framework
+// reads the rest out of the executable. Values were read off each disc: the id
+// and title from PSP_GAME/PARAM.SFO, the hashes from the files, the tag from
+// offset 0xD0 of EBOOT.BIN, the image size from the ELF's program headers.
 
 // First: it includes <windows.h> on Windows, before any header that defines
 // one-letter macros (stb_vorbis.c defines R, L and C).
@@ -16,6 +17,7 @@
 #include "fulton_audio_catalog.hpp"
 #include "fulton_settings.hpp"
 #include "other_saves.hpp"
+#include "po_release.hpp"
 #include "interpolation.hpp"
 #include "presence.hpp"
 #include "profile.hpp"
@@ -32,38 +34,81 @@
 namespace portablekit {
 namespace {
 
-// The game's three save slots: SAVEDATA_DIRECTORY is the disc id and the slot.
+namespace po = mgs::po;
+
+struct Release {
+    const char *disc_id;
+    const char *disc_id_display;
+    const char *release_name;
+    // EBOOT.BIN, and what it decrypts to (identical to BOOT.BIN on the disc).
+    const char *encrypted_executable_sha256;
+    const char *executable_sha256;
+    // The three save slots' SAVEDATA_DIRECTORY: the disc id and the slot.
+    const char *save_slots[3];
+    std::uint32_t system_language;
+    // The title procedure, the global word nonzero on a return to the title,
+    // and in title.prx the logo actor's update and its first and last states
+    // (boot_skip.hpp; EU from its title scenario, all three by matching
+    // title.prx's code).
+    std::uint32_t title_procedure, returned;
+    std::uint32_t logo_update, logo_first, logo_done;
+};
+
+#if defined(MGS_REGION_EU)
+// Five languages on the disc; English until the console's language is a setting.
+// The image with BSS ends at 0x301B40.
+constexpr Release kRelease{"ULES00645", "ULES-00645", "the European release (version 1.01)",
+                           "eda23c8ebab149101f2651ac85fd5db588a48db7bf3c8e97018b231c97bd4c49",
+                           "3924fb4dbd021f5a15aa8b50af7256c7b6424279db6cec68f82a403b4850b4f4",
+                           {"ULES00645001", "ULES00645002", "ULES00645003"}, 1u,
+                           235u, 0x178u, 0x30618u, 0x30538u, 0x3039Cu};
+#elif defined(MGS_REGION_JP)
+// Japanese console, Japanese. The image with BSS ends at 0x2F7880.
+constexpr Release kRelease{"ULJM05193", "ULJM-05193", "the Japanese release (version 1.02)",
+                           "15613b39d37ebd082c1c5e6cd31b49ca3d9a77c51c2bffdb9abdcffe18a5dced",
+                           "195b9cf9fd8b102ca22c2a32b9a5d5462544f1643b5484c9fb1b1f65e9c6a8d2",
+                           {"ULJM05193001", "ULJM05193002", "ULJM05193003"}, 0u,
+                           232u, 0x120u, 0x2F050u, 0x2EF70u, 0x2EDD4u};
+#else
+// North American console, English. The image with BSS ends at 0x2F77C0.
+constexpr Release kRelease{"ULUS10202", "ULUS-10202", "the North American release (version 1.02)",
+                           "b64edfa3022f97c184f9d776120a6257bb3041f1f03c00465e1062d41f455957",
+                           "ca700ea516a98949763410da537a75a08f9723718fab302bcd7ef1e6185cadf8",
+                           {"ULUS10202001", "ULUS10202002", "ULUS10202003"}, 1u,
+                           232u, 0x120u, 0x2F058u, 0x2EF78u, 0x2EDDCu};
+#endif
+
 constexpr SaveFolder kSaveFolders[] = {
-    {"ULUS10202001", "Save 1", true},
-    {"ULUS10202002", "Save 2", true},
-    {"ULUS10202003", "Save 3", true},
+    {kRelease.save_slots[0], "Save 1", true},
+    {kRelease.save_slots[1], "Save 2", true},
+    {kRelease.save_slots[2], "Save 3", true},
 };
 
 // The player's input step, the actors' action bitsets, the engine's pad state
 // and its pointer to the control settings.
-constexpr mgs::CameraAddresses kCamera{0x08804000u + 0xB12F8u, 0x08804000u + 0x2F70BCu, 0x08804000u + 0x2753D8u,
-                                       0x08804000u + 0x1F11D0u};
+constexpr mgs::CameraAddresses kCamera{po::at(0xB12F8u), po::at(0x2F70BCu), po::at(0x2753D8u),
+                                       po::at(0x1F11D0u)};
 
 // The camera actor's update, reached through the actor dispatcher.
-constexpr std::uint32_t kCameraUpdate = 0x08804000u + 0x10D304u;
+constexpr std::uint32_t kCameraUpdate = po::at(0x10D304u);
 // The orbit's yaw in the camera (s16, 65536 a turn), turned by the orbit
 // step 0x10DD08 from its carried turn at +0x32C.
 constexpr std::uint32_t kOrbitYaw = 0x328u;
 
 // The view builder and the x scale it loads.
-constexpr mgs::WidescreenAddresses kWidescreen{0x08804000u + 0x41124u, 0x08804000u + 0x1E5728u};
+constexpr mgs::WidescreenAddresses kWidescreen{po::at(0x41124u), po::at(0x1E5728u)};
 
 // The pad update, the item wheel and the calls its commit, drop and send
 // modes make (quick_equip.hpp).
-constexpr std::uint32_t kEngine = 0x08804000u;
 constexpr mgs::quick_equip::Addresses kQuickEquip{
-    kEngine + 0x3CE30u, kEngine + 0x2753DCu, kEngine + 0x24A87Cu, kEngine + 0x1F11D0u, kEngine + 0x2F7060u,
-    kEngine + 0x90C04u, kEngine + 0x93150u, kEngine + 0x91768u,  kEngine + 0x94B7Cu, kEngine + 0x93970u,
-    kEngine + 0x93D0Cu, kEngine + 0xCE624u, kEngine + 0xDC7Cu};
+    po::at(0x3CE30u), po::at(0x2753DCu), po::at(0x24A87Cu), po::at(0x1F11D0u), po::at(0x2F7060u),
+    po::at(0x90C04u), po::at(0x93150u), po::at(0x91768u),  po::at(0x94B7Cu), po::at(0x93970u),
+    po::at(0x93D0Cu), po::at(0xCE624u), po::at(0xDC7Cu),   po::kRefusedSound};
 
 // The link bank, its snapshot and the copies between them (difficulty.hpp).
-constexpr mgs::difficulty::Addresses kDifficulty{kEngine + 0x1F11D0u, kEngine + 0x2228D8u, kEngine + 0x3E73Cu,
-                                                 kEngine + 0x3F194u, kEngine + 0x3E8D8u};
+constexpr mgs::difficulty::Addresses kDifficulty{po::at(0x1F11D0u), po::at(0x2228D8u), po::at(0x3E73Cu),
+                                                 po::at(0x3F194u), po::at(0x3E8D8u),
+                                                 po::kBanksBehindPointers};
 
 // Sounds whose flags do not say what they are (sound_levels.hpp).
 //
@@ -90,31 +135,33 @@ std::size_t classify_sound(std::size_t flagged, std::uint32_t play, std::uint32_
     return flagged;
 }
 
-// sound2 is loaded at 0x08B10100 in this build.
-constexpr std::uint32_t kSound2 = 0x08B10100u;
-constexpr mgs::sound_levels::Config kSoundLevels{kSound2 + 0x2D340u, kSound2 + 0x2D360u, kSound2 + 0x2D164u,
-                                                 kSound2 + 0x287A0u, kSound2 + 0x8CA0u, &classify_sound, true};
+// sound2's data, US offsets moved to this release (po_release.hpp).
+constexpr std::uint32_t kSound2Data = po::kSound2 + po::kSound2Data;
+constexpr mgs::sound_levels::Config kSoundLevels{kSound2Data + 0x2D340u, kSound2Data + 0x2D360u, kSound2Data + 0x2D164u,
+                                                 kSound2Data + 0x287A0u, po::kSound2 + po::kSound2Mix, &classify_sound,
+                                                 true};
 
 void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     // The message appender and the lobby join request's call to it (savempo.hpp),
     // byte for byte the same routine as PO+'s.
-    mgs::install_savempo_mark(runtime, {0x08804000u + 0x1BF684u, 0x08804000u + 0x1B86CCu});
+    mgs::install_savempo_mark(runtime, {po::at(0x1BF684u), po::at(0x1B86CCu)});
     mgs::install_camera(runtime, kCamera);
     mgs::install_camera_follow(runtime, kCameraUpdate, kOrbitYaw);
-    mgs::install_model_trace(runtime, 0x08804000u + 0x45EA4u, 0x08804000u + 0x45954u);
+    mgs::install_model_trace(runtime, po::at(0x45EA4u), po::at(0x45954u));
     mgs::install_camera_trace(runtime, kCameraUpdate);
-    mgs::install_look(runtime, 0x08804000u + 0x10A4D8u, 0x08804000u + 0x1F0FD8u);
+    mgs::install_look(runtime, po::at(0x10A4D8u), po::at(0x1F0FD8u));
     mgs::install_widescreen(runtime, kWidescreen);
     mgs::fulton::install(runtime);
     mgs::crouchwalking::install(runtime);
-    mgs::detail_distance::install(runtime, 0x08804000u + 0x15324u, 0x08804000u + 0x20D650u, 0x08804000u + 0x1EA680u);
-    mgs::presence::install(runtime, 0x08804000u + 0x39A20u);
+    mgs::detail_distance::install(runtime, po::at(0x15324u), po::at(0x20D650u), po::at(0x1EA680u));
+    mgs::presence::install(runtime, po::at(0x39A20u));
     mgs::discord::install("1572696265886793871");
     mgs::quick_equip::install(runtime, kQuickEquip);
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::other_saves::install();
-    mgs::boot_skip::install(runtime, {0x08804000u + 0x3DF48u, 0x08804000u + 0x220CD8u, false, 0x120u, 232u,
-                                      0x2F058u, 0x2EF78u, 0x2EDDCu});
+    mgs::boot_skip::install(runtime, {po::at(0x3DF48u), po::at(0x220CD8u), po::kBanksBehindPointers,
+                                      kRelease.returned, kRelease.title_procedure, kRelease.logo_update,
+                                      kRelease.logo_first, kRelease.logo_done});
 }
 
 } // namespace
@@ -125,33 +172,32 @@ const GameProfile &game() {
         .project_name = "Portable Ops Native",
         .env_prefix = "MGSPO",
         .data_organization = "PortableOpsNative",
-        .data_application = "ULUS10202",
+        .data_application = kRelease.disc_id,
 
-        .disc_id = "ULUS10202",
-        .disc_id_display = "ULUS-10202",
+        .disc_id = kRelease.disc_id,
+        .disc_id_display = kRelease.disc_id_display,
         .game_title = "METAL GEAR SOLID PORTABLE OPS",
         .executable_path_on_disc = "PSP_GAME/SYSDIR/EBOOT.BIN",
         .param_sfo_path_on_disc = "PSP_GAME/PARAM.SFO",
-        .release_name = "the North American release (version 1.02)",
-        // EBOOT.BIN, and what it decrypts to (identical to BOOT.BIN on the disc).
-        .encrypted_executable_sha256 = "b64edfa3022f97c184f9d776120a6257bb3041f1f03c00465e1062d41f455957",
-        .executable_sha256 = "ca700ea516a98949763410da537a75a08f9723718fab302bcd7ef1e6185cadf8",
+        .release_name = kRelease.release_name,
+        .encrypted_executable_sha256 = kRelease.encrypted_executable_sha256,
+        .executable_sha256 = kRelease.executable_sha256,
         .decryption_tag = mgs::kUmdTag,
         .decryption_key = {},
         .decryption_key_table = mgs::kUmdKeyTable,
 
-        // Relocatable; the image with BSS ends at 0x2F77C0, well inside the
-        // 32 MiB of a PSP-1000 at the usual user base.
+        // Relocatable; the image with BSS ends at 0x301B40 at most (EU), well
+        // inside the 32 MiB of a PSP-1000 at the usual user base.
         .load_base = psprecomp::kDefaultPspUserLoadBase,
         .guest_ram_bytes = 32u * 1024u * 1024u,
         .boot_path = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN",
         // Stage code arrives as modules (PSP_GAME/USRDIR/stage), not overlay slots.
         .overlay_slots = {},
 
-        .save_game_name = "ULUS10202",
+        .save_game_name = kRelease.disc_id,
         .save_folders = kSaveFolders,
 
-        .adhoc_product_code = "ULUS10202",
+        .adhoc_product_code = kRelease.disc_id,
         .infrastructure_host = &mgs::savempo_host,
         .infrastructure_url = &mgs::savempo_url,
         .settings_defaults = &mgs::settings_defaults,
@@ -199,10 +245,10 @@ const GameProfile &game() {
         .adjustable_detail_distance = true,
         .interpolation_thresholds = &mgs::kInterpolationThresholds,
 
-        // North American console, English. The game confirms with circle
-        // whatever the console says, so report circle and keep the menu,
-        // the system dialogs and the default face button in step with it.
-        .system_language = 1u,
+        // The game confirms with circle whatever the console says, so report
+        // circle and keep the menu, the system dialogs and the default face
+        // button in step with it.
+        .system_language = kRelease.system_language,
         .confirm_button = 0u,
     };
     return profile;

@@ -102,14 +102,17 @@ constexpr SaveFolder kSaveFolders[] = {
 };
 
 // A new game offers to import units from Portable Ops' save on the same memory
-// stick (game ULUS10202, file 00000000.000); Portable Ops Native, NA 1.02 only,
-// keeps it in its own data folder.
-#if defined(MGS_REGION_EU) || defined(MGS_REGION_JP)
-constexpr std::span<const OtherGameSaves> kPortableOpsSaves{};
+// stick (file 00000000.000 of the same region's release: ULUS10202, ULES00645
+// or ULJM05193, from each title's scenario); Portable Ops Native keeps it in
+// its own data folder for that release.
+#if defined(MGS_REGION_EU)
+constexpr OtherGameSaves kPortableOpsSaveFolders[] = {{"ULES00645", "PortableOpsNative", "ULES00645"}};
+#elif defined(MGS_REGION_JP)
+constexpr OtherGameSaves kPortableOpsSaveFolders[] = {{"ULJM05193", "PortableOpsNative", "ULJM05193"}};
 #else
 constexpr OtherGameSaves kPortableOpsSaveFolders[] = {{"ULUS10202", "PortableOpsNative", "ULUS10202"}};
-constexpr std::span<const OtherGameSaves> kPortableOpsSaves{kPortableOpsSaveFolders};
 #endif
+constexpr std::span<const OtherGameSaves> kPortableOpsSaves{kPortableOpsSaveFolders};
 
 #if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
 // The item wheel and the pad (quick_equip.hpp), US 1.01: PO's engine

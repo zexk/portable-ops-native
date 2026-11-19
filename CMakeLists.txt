@@ -6,9 +6,9 @@ project(PortableOpsNative VERSION 0.1.0 LANGUAGES C CXX)
 # each edition gets its own build directory:
 #   cmake -S . -B out/po  -G Ninja -DMGS_EDITION=po
 #   cmake -S . -B out/pop -G Ninja -DMGS_EDITION=pop
-# pop-eu and pop-jp are Portable Ops+'s European and Japanese releases.
-set(MGS_EDITION "po" CACHE STRING "Edition to build: po (Portable Ops), pop, pop-eu or pop-jp (Portable Ops+)")
-set_property(CACHE MGS_EDITION PROPERTY STRINGS po pop pop-eu pop-jp)
+# -eu and -jp are each game's European and Japanese releases.
+set(MGS_EDITION "po" CACHE STRING "Edition to build: po, po-eu or po-jp (Portable Ops), pop, pop-eu or pop-jp (Portable Ops+)")
+set_property(CACHE MGS_EDITION PROPERTY STRINGS po po-eu po-jp pop pop-eu pop-jp)
 # Stage and module code at -O1 rather than PortableKit's -Os: with GCC 16.2 it
 # compiles in about half the time with smaller objects, and guest time in a
 # PO stage was unchanged (docs/BUILDING.md).
@@ -19,14 +19,14 @@ add_subdirectory(portablekit)
 # game's compile commands too.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(MGS_EDITION STREQUAL "po")
+if(MGS_EDITION MATCHES "^po(-eu|-jp)?$")
     set(target PortableOpsNative)
     set(profile po)
 elseif(MGS_EDITION MATCHES "^pop(-eu|-jp)?$")
     set(target PortableOpsPlusNative)
     set(profile pop)
 else()
-    message(FATAL_ERROR "MGS_EDITION must be po, pop, pop-eu or pop-jp, not '${MGS_EDITION}'")
+    message(FATAL_ERROR "MGS_EDITION must be po, po-eu, po-jp, pop, pop-eu or pop-jp, not '${MGS_EDITION}'")
 endif()
 
 # Each edition's directory holds its own generated/ corpus; the releases of one

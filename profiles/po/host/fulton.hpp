@@ -2,6 +2,7 @@
 
 // Optional recovery for ULUS-10202 1.02. All addresses refer to its decrypted
 // executable. Stage helpers are located from their instructions after linking.
+#include "po_release.hpp"
 #include "portablekit/hle_extension.hpp"
 #include "fulton_sound.hpp"
 #include "fulton_visuals.hpp"
@@ -16,8 +17,7 @@
 #include <span>
 
 namespace mgs::fulton {
-constexpr std::uint32_t engine = 0x08804000u;
-constexpr std::uint32_t update = engine + 0xc488cu;
+constexpr std::uint32_t update = po::at(0xc488cu);
 // Engine pad bit, not the sceCtrl one (the engine remaps L/R to 0x400/0x800).
 constexpr std::uint32_t triangle = 0x1000u;
 // Reach, in world units from the player to the soldier, and how squarely the
@@ -111,7 +111,7 @@ Target nearest(const Memory &memory, std::uint32_t player) {
     float distance = reach * reach;
     unsigned remaining = 4096;
     for (unsigned bucket = 0; bucket < 16 && remaining; ++bucket) {
-        auto node = memory.load32(engine + 0x258f8cu + 12u * bucket);
+        auto node = memory.load32(po::at(0x258f8cu) + 12u * bucket);
         while (node && remaining) {
             --remaining;
             if (!memory.contains(node, 0x14u)) break;
@@ -181,7 +181,7 @@ inline unsigned quiet_frames = 0;
 inline void banner_create(psprecomp::CorpusRuntime &corpus, psprecomp::AllegrexContext &ctx) {
     if (!quiet_frames) { original_banner(corpus, ctx); return; }
     const auto saved = ctx;
-    portablekit::hle_extension::call_guest(ctx, banner_sound, {0x147u, 0x2du, 1u, 0u},
+    portablekit::hle_extension::call_guest(ctx, banner_sound, {po::kBannerSound, 0x2du, 1u, 0u},
         [saved](auto &returned, std::uint32_t) {
             returned = saved;
             returned.gpr[2] = 1;
@@ -200,7 +200,7 @@ inline void find_banner(psprecomp::Runtime &runtime) {
         if (memory.load32(at) != 0x26e0f6u) continue;
         const auto made = memory.load32(at + 4u);
         if (made < stage_base || !memory.contains(made, 0x60u) || memory.load32(made + 0x14u) != 0x2405002du ||
-            memory.load32(made + 0x38u) != 0x24040147u || memory.load32(made + 0x5cu) >> 26u != 3u) continue;
+            memory.load32(made + 0x38u) != (0x24040000u | po::kBannerSound) || memory.load32(made + 0x5cu) >> 26u != 3u) continue;
         const auto found = runtime.registered_function(made);
         if (!found || found == &banner_create) return;
         original_banner = found;
@@ -251,7 +251,7 @@ inline void module_ready(psprecomp::Runtime &runtime, std::string_view name, std
 inline void capture(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx, Target target, bool animated,
                     fulton_visuals::Resume next) {
     auto &memory = runtime.memory();
-    const auto system = memory.load32(engine + 0x1f11d0u);
+    const auto system = memory.load32(po::at(0x1f11d0u));
     if (!memory.contains(system, 0x71acu) || !(animated ? same(memory, target) : eligible(memory, target)) ||
         !matches(memory, notify, notify_shape) || !matches(memory, cleanup, cleanup_shape)) {
         busy = false;
@@ -281,7 +281,7 @@ inline void capture(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx
                 context = saved;
                 next(context);
             };
-            if (memory.load32(engine + 0x1f11d0u) != system ||
+            if (memory.load32(po::at(0x1f11d0u)) != system ||
                 !appended(memory, system, before, target)) {
                 std::cout << "[fulton] capture rejected; soldier retained" << std::endl;
                 finish(returned);
@@ -316,7 +316,7 @@ inline void player_update(psprecomp::CorpusRuntime &corpus, psprecomp::AllegrexC
     auto &memory = runtime.memory();
     const auto player = ctx.gpr[4];
     const auto resume = [&runtime](auto &context) { original_update(runtime, context); };
-    if (!memory.contains(player, 0xc00u) || memory.load32(engine + 0x2f7060u) != player) { resume(ctx); return; }
+    if (!memory.contains(player, 0xc00u) || memory.load32(po::at(0x2f7060u)) != player) { resume(ctx); return; }
     // Every lift in flight has its tick first; the rest runs after them.
     fulton_visuals::tick_all(runtime, ctx, player, [&runtime, player, resume](auto &ctx) {
     auto &memory = runtime.memory();
@@ -332,12 +332,12 @@ inline void player_update(psprecomp::CorpusRuntime &corpus, psprecomp::AllegrexC
     const bool down = memory.contains(pad, 4u) && (memory.load32(pad) & triangle) != 0u;
     const bool pressed = down && !held;
     held = down;
-    const auto system = memory.load32(engine + 0x1f11d0u);
+    const auto system = memory.load32(po::at(0x1f11d0u));
     // One attach at a time: the player is free again once his own clip ends,
     // while the soldiers he has attached go on lifting.
     if (!pressed || busy || fulton_visuals::engaged() || !memory.contains(system, 0x71acu) ||
-        memory.load32(engine + 0x20f790u) == 0u || memory.load32(player + 0x58u) != 0x7e8110u ||
-        (memory.load32(engine + 0x258b74u) & 0x2000u) != 0u ||
+        memory.load32(po::at(0x20f790u)) == 0u || memory.load32(player + 0x58u) != 0x7e8110u ||
+        (memory.load32(po::at(0x258b74u)) & 0x2000u) != 0u ||
         !matches(memory, notify, notify_shape) || !matches(memory, cleanup, cleanup_shape) ||
         !runtime.has_function(notify) || !runtime.has_function(cleanup)) { resume(ctx); return; }
     if (memory.load32(system + 0x3c98u) >= 80u) {

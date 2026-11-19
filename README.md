@@ -24,7 +24,11 @@ Requires a Vulkan-capable GPU and your own unmodified PSP ISO.
 | Game | Disc | Version |
 | --- | --- | --- |
 | Portable Ops | ULUS-10202 | 1.02 |
+| Portable Ops (Europe) | ULES-00645 | 1.01 |
+| Portable Ops (Japan) | ULJM-05193 | 1.02 |
 | Portable Ops+ | ULUS-10290 | 1.01 |
+| Portable Ops+ (Europe) | ULES-01003 | 1.00 |
+| Portable Ops+ (Japan) | ULJM-05261 | 1.03 |
 
 1. Extract the entire package for your edition.
 2. Run `PortableOpsNative` or `PortableOpsPlusNative` (`.exe` on Windows).
@@ -127,7 +131,8 @@ GPU/driver and steps to reproduce. See [SUPPORT.md](SUPPORT.md).
 ## Build
 
 [Source builds, stage modules and packaging](docs/BUILDING.md).
-PO+ EU and JP have source profiles (`pop-eu`, `pop-jp`); both are compile-tested.
+Both games have European and Japanese editions (`po-eu`, `po-jp`, `pop-eu`,
+`pop-jp`), sharing their game's profile.
 
 [Changelog](CHANGELOG.md) · [Research](docs/feature-research.md)
 

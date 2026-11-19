@@ -14,7 +14,6 @@
 #include <vector>
 
 namespace mgs::fulton_visuals {
-constexpr std::uint32_t base = 0x08804000u;
 using Context = psprecomp::AllegrexContext;
 using Runtime = psprecomp::Runtime;
 using Resume = std::function<void(Context &)>;
@@ -188,7 +187,7 @@ inline void prepare_place(Runtime &runtime, Context &ctx, Resume next) {
                 return;
             }
             runtime.memory().copy_in(buffer, placement_bytes);
-            portablekit::hle_extension::call_guest(context, base + 0x3bc8cu,
+            portablekit::hle_extension::call_guest(context, po::at(0x3bc8cu),
                 {buffer, 0x08000000u | kPWPlaceArchive, 1u, std::uint32_t(placement_bytes.size()), 0u},
                 [next](auto &loaded, std::uint32_t result) {
                     std::cout << "[fulton] PW attachment resource handler returned " << result << std::endl;
@@ -278,9 +277,9 @@ inline void dispose(Runtime &runtime, Context &ctx, bool complete, Resume next) 
         if (objects.empty()) { finish(context); return; }
         const auto object = objects.back();
         objects.pop_back();
-        portablekit::hle_extension::call_guest(context, base + 0x47394u, {object},
+        portablekit::hle_extension::call_guest(context, po::at(0x47394u), {object},
             [object, objects, remove](auto &removed, std::uint32_t) {
-                portablekit::hle_extension::call_guest(removed, base + 0x47418u, {object},
+                portablekit::hle_extension::call_guest(removed, po::at(0x47418u), {object},
                     [objects, remove](auto &returned, std::uint32_t) { (*remove)(returned, objects); });
             });
     };
@@ -301,12 +300,12 @@ inline void dispose(Runtime &runtime, Context &ctx, bool complete, Resume next) 
 inline std::vector<std::uint32_t> blend(std::uint32_t motion) { return {motion, 35u, 0x7ffffu, 0u, 0u}; }
 inline void play(Context &ctx, std::uint32_t motion, std::uint32_t clip, std::function<void(Context &)> next) {
     selecting_motion = true;
-    portablekit::hle_extension::call_guest(ctx, base + 0x7f264u, {motion, 0, clip, 0, 0x7ffffu, 0},
+    portablekit::hle_extension::call_guest(ctx, po::at(0x7f264u), {motion, 0, clip, 0, 0x7ffffu, 0},
         [motion, next](auto &context, std::uint32_t) {
             const auto arguments = blend(motion);
-            portablekit::hle_extension::call_guest(context, base + 0x7f69cu, std::span<const std::uint32_t>(arguments),
+            portablekit::hle_extension::call_guest(context, po::at(0x7f69cu), std::span<const std::uint32_t>(arguments),
                 [motion, next](auto &blended, std::uint32_t) {
-                    portablekit::hle_extension::call_guest(blended, base + 0x7f634u, {motion, 1u},
+                    portablekit::hle_extension::call_guest(blended, po::at(0x7f634u), {motion, 1u},
                         [next](auto &released, std::uint32_t) { selecting_motion = false; next(released); });
                 });
         });
@@ -325,10 +324,10 @@ void hand_back(Memory &memory, Context &ctx, Override &ov, std::function<void(Co
         const auto &known = learned[ov.motion];
         for (std::uint32_t layer = 0; layer < 2; ++layer) {
             if (const auto &r = known[layer]) {
-                calls.push_back({0x7f264u, {ov.motion, (*r)[0], (*r)[1], (*r)[2], (*r)[3], (*r)[4]}});
-                if (layer == 0) calls.push_back({0x7f69cu, blend(ov.motion)});
+                calls.push_back({po::at(0x7f264u), {ov.motion, (*r)[0], (*r)[1], (*r)[2], (*r)[3], (*r)[4]}});
+                if (layer == 0) calls.push_back({po::at(0x7f69cu), blend(ov.motion)});
             } else if (layer == 1)
-                calls.push_back({0x7f634u, {ov.motion, 1u}});
+                calls.push_back({po::at(0x7f634u), {ov.motion, 1u}});
             if (trace_motion)
                 std::cout << std::hex << "[fulton] hand-back " << ov.motion << " layer " << layer << " clip "
                           << (known[layer] ? (*known[layer])[1] : 0xffffffffu) << std::dec << std::endl;
@@ -340,7 +339,7 @@ void hand_back(Memory &memory, Context &ctx, Override &ov, std::function<void(Co
         if (i == calls.size()) { selecting_motion = false; next(context); return; }
         selecting_motion = true;
         const auto &[function, args] = calls[i];
-        portablekit::hle_extension::call_guest(context, base + function,
+        portablekit::hle_extension::call_guest(context, function,
             std::span<const std::uint32_t>(args), [step, i](auto &returned, std::uint32_t) { (*step)(returned, i + 1); });
     };
     (*step)(ctx, 0);
@@ -349,7 +348,7 @@ void hand_back(Memory &memory, Context &ctx, Override &ov, std::function<void(Co
 // Looks up a stage resource by type and name hash (0x08 motion archive, 0x13 model).
 template<class Then>
 void lookup(Context &ctx, std::uint32_t key, Then then) {
-    portablekit::hle_extension::call_guest(ctx, base + 0x3bb18u, {key}, then);
+    portablekit::hle_extension::call_guest(ctx, po::at(0x3bb18u), {key}, then);
 }
 
 // Converted donors a stage's own archive does not hold, in load order: a
@@ -379,7 +378,7 @@ inline void prepare_donors(Runtime &runtime, Context &ctx, Resume next, std::siz
                     return;
                 }
                 runtime.memory().copy_in(buffer, donors[at].bytes);
-                portablekit::hle_extension::call_guest(allocated, base + 0x3bc8cu, {buffer, donors[at].key, 1u, size, 0u},
+                portablekit::hle_extension::call_guest(allocated, po::at(0x3bc8cu), {buffer, donors[at].key, 1u, size, 0u},
                     [&runtime, next, at](auto &loaded, std::uint32_t result) {
                         std::cout << "[fulton] " << donors[at].name << " loaded from memory, handler returned "
                                   << result << std::endl;
@@ -445,20 +444,20 @@ inline void begin(Runtime &runtime, Context &ctx, std::uint32_t player, std::uin
             lookup(context, 0x13f66bb7u, [&runtime, saved, resume, fail](auto &context, std::uint32_t model) {
                 if (!runtime.memory().contains(model, 0x50) || runtime.memory().load32(model) != 0x2050444du)
                     return fail(context, "balloon model unavailable");
-                portablekit::hle_extension::call_guest(context, base + 0x46cf8u, {model, 0x12u, 0},
+                portablekit::hle_extension::call_guest(context, po::at(0x46cf8u), {model, 0x12u, 0},
                     [&runtime, saved, resume, fail](auto &created, std::uint32_t object) {
                         state.object = object;
                         if (!object) return fail(created, "balloon object not created");
-                        portablekit::hle_extension::call_guest(created, base + 0x47378u, {object},
+                        portablekit::hle_extension::call_guest(created, po::at(0x47378u), {object},
                             [&runtime, saved, resume, fail](auto &registered, std::uint32_t) {
                     lookup(registered, 0x13430af6u, [&runtime, saved, resume, fail](auto &context, std::uint32_t model) {
                         if (!runtime.memory().contains(model, 0x50) || runtime.memory().load32(model) != 0x2050444du)
                             return fail(context, "harness model (fult_item_body) unavailable");
-                        portablekit::hle_extension::call_guest(context, base + 0x46cf8u, {model, 0x12u, 0},
+                        portablekit::hle_extension::call_guest(context, po::at(0x46cf8u), {model, 0x12u, 0},
                             [&runtime, saved, resume, fail](auto &created, std::uint32_t harness) {
                                 state.harness = harness;
                                 if (!harness) return fail(created, "harness object not created");
-                                portablekit::hle_extension::call_guest(created, base + 0x47378u, {harness},
+                                portablekit::hle_extension::call_guest(created, po::at(0x47378u), {harness},
                                     [&runtime, saved, resume](auto &registered, std::uint32_t) {
                                 state.snake.apply(runtime.memory(), state.place, state.place_hash);
                                 face_player(runtime.memory());
@@ -593,9 +592,9 @@ inline bool tick(Runtime &runtime, Context &ctx, std::uint32_t player, Resume re
     place(state.harness, fulton_geometry::scaled(harness, scale));
     const auto saved = ctx;
     auto draw = [saved, resume](Context &context) {
-        portablekit::hle_extension::call_guest(context, base + 0x14b00u, {state.object},
+        portablekit::hle_extension::call_guest(context, po::at(0x14b00u), {state.object},
             [saved, resume](auto &balloon, std::uint32_t) {
-                portablekit::hle_extension::call_guest(balloon, base + 0x14b00u, {state.harness},
+                portablekit::hle_extension::call_guest(balloon, po::at(0x14b00u), {state.harness},
                     [saved, resume](auto &drawn, std::uint32_t) { drawn = saved; resume(drawn); });
             });
     };
@@ -665,11 +664,11 @@ inline void install(Runtime &runtime) {
             if (std::strcmp(file.name, donor.name) == 0) donor.bytes = fulton_assets::read(fulton_assets::directory(), file);
     if (const char *y = portablekit::hle_extension::env("FULTON_BALLOON_Y")) balloon_y = std::strtof(y, nullptr);
     if (const char *y = portablekit::hle_extension::env("FULTON_HARNESS_Y")) harness_y = std::strtof(y, nullptr);
-    original_motion = runtime.registered_function(base + 0x7f264u);
-    original_reset = runtime.registered_function(base + 0x7f634u);
+    original_motion = runtime.registered_function(po::at(0x7f264u));
+    original_reset = runtime.registered_function(po::at(0x7f634u));
     if (original_motion && original_reset) {
-        runtime.register_function(base + 0x7f264u, &motion_select, "po_fulton_motion_select");
-        runtime.register_function(base + 0x7f634u, &motion_reset, "po_fulton_motion_reset");
+        runtime.register_function(po::at(0x7f264u), &motion_select, "po_fulton_motion_select");
+        runtime.register_function(po::at(0x7f634u), &motion_reset, "po_fulton_motion_reset");
     } else original_motion = nullptr;
 }
 } // namespace mgs::fulton_visuals

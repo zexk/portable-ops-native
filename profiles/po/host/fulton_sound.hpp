@@ -24,6 +24,7 @@
 // Playing: 0xE540(id, 0, 0, &position) is the engine's sound call; a position
 // makes it a 3D sound.
 
+#include "po_release.hpp"
 #include "fulton_assets.hpp"
 #include "fulton_audio_catalog.hpp"
 #include "kernel/kernel.hpp"
@@ -34,11 +35,11 @@
 #include <vector>
 
 namespace mgs::fulton_sound {
-constexpr std::uint32_t base = 0x08804000u;
-constexpr std::uint32_t kHandler = base + 0xc918u, kRegister = base + 0x1c5bc0u, kActivate = base + 0x1c5b20u;
-constexpr std::uint32_t kAlloc = base + 0x3a478u, kPlay = base + 0xe540u;
+constexpr std::uint32_t kHandler = po::at(0xc918u), kRegister = po::at(0x1c5bc0u), kActivate = po::at(0x1c5b20u);
+constexpr std::uint32_t kAlloc = po::at(0x3a478u), kPlay = po::at(0xe540u);
 constexpr std::uint32_t kKey = 0x37000000u | 0x89cdf4u; // .sep, GV_StrCode("segrp_75_furuton")
-constexpr std::uint32_t kSound = 0x271u, kSound2 = 0x08b10100u;
+// kSound2: sound2 with its data where the US module has it (only data is used).
+constexpr std::uint32_t kSound = 0x271u, kSound2 = po::kSound2 + po::kSound2Data;
 constexpr std::uint32_t kFoleySound = fulton_audio_catalog::kFirstSound;
 constexpr std::uint32_t kFoleyKey = 0x37d1baeau; // fult_foley
 inline std::uint32_t catalog_address = 0;
@@ -48,7 +49,7 @@ inline std::int32_t catalog_block = -1;
 constexpr std::uint32_t kLiftSound = 0x272u, kLiftKey = 0x37376f7du;
 // The sound context. Code loads it as 0x7FAD8 relative to the data segment
 // (ELF 0x1EED40): a relocatable image, so data offsets are per segment.
-constexpr std::uint32_t kContext = base + 0x1eed40u + 0x7fad8u;
+constexpr std::uint32_t kContext = po::at(0x26E818u);
 
 inline std::vector<std::uint8_t> bank;
 inline std::vector<std::uint8_t> lift_bank, foley_bank;
@@ -131,7 +132,7 @@ inline void prepare_bank(psprecomp::Runtime &runtime, psprecomp::AllegrexContext
 // sound2's bank table: the executable's SHDS header (ELF 0x1D779C) gets its
 // bank table pointer at +0x18 from sound2 0x1008; 16-byte entries indexed by
 // bank id: data (0 = not playable), data, capacity, state byte at +0xC.
-constexpr std::uint32_t kShds = base + 0x1d779cu;
+constexpr std::uint32_t kShds = po::at(0x1d779cu);
 
 // Keep the private catalogue outside the engine's stage-reset heaps.
 // Sound2 may be initialized again: then its original catalogue is authoritative.
@@ -243,13 +244,13 @@ void dispatch(psprecomp::AllegrexContext &ctx, std::uint32_t sound,
     if (sound < kFoleySound || sound >= kFoleySound + fulton_audio_catalog::kSounds) {
         portablekit::hle_extension::call_guest(ctx, kPlay, {sound, 0u, 0u, position}, next);
     } else if (!position) {
-        portablekit::hle_extension::call_guest(ctx, base + 0x1c5ad8u, {sound, 0u, 0u, 0u}, next);
+        portablekit::hle_extension::call_guest(ctx, po::at(0x1c5ad8u), {sound, 0u, 0u, 0u}, next);
     } else {
-        portablekit::hle_extension::call_guest(ctx, base + 0x14a08u, {},
+        portablekit::hle_extension::call_guest(ctx, po::at(0x14a08u), {},
             [sound, position, next](auto &listener, std::uint32_t matrix) {
-                portablekit::hle_extension::call_guest(listener, base + 0x1c5b68u, {matrix},
+                portablekit::hle_extension::call_guest(listener, po::at(0x1c5b68u), {matrix},
                     [sound, position, next](auto &ready, std::uint32_t) {
-                        portablekit::hle_extension::call_guest(ready, base + 0x1c5b90u,
+                        portablekit::hle_extension::call_guest(ready, po::at(0x1c5b90u),
                                                                {sound, position, 0u, 0u}, next);
                     });
             });

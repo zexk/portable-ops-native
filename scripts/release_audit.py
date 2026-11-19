@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import subprocess
 
-# The staged program's name: the European and Japanese editions of Portable
-# Ops+ carry their region.
-TARGETS = {'po': 'PortableOpsNative', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative-EU',
+# The staged program's name: the European and Japanese editions of both
+# games carry their region.
+TARGETS = {'po': 'PortableOpsNative', 'po-eu': 'PortableOpsNative-EU', 'po-jp': 'PortableOpsNative-JP', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative-EU',
            'pop-jp': 'PortableOpsPlusNative-JP'}
 
 
@@ -78,7 +78,7 @@ def revision(root):
 def audit(root, edition, stage):
     profile = root / 'profiles' / edition
     # Windows keeps the built program's name; Linux names it after the release.
-    exe = stage / (('PortableOpsNative' if edition == 'po' else 'PortableOpsPlusNative') + '.exe')
+    exe = stage / (('PortableOpsPlusNative' if edition.startswith('pop') else 'PortableOpsNative') + '.exe')
     suffix = '.dll' if exe.is_file() else '.so'
     program = exe if suffix == '.dll' else stage / TARGETS[edition]
     if not program.is_file():

@@ -25,6 +25,11 @@
 // Gear Solid Digital Graphic Novel, and a Portable Ops save named 201 (the
 // script calls it "gako"). Checked live 2026-11-18: loading a cleared save
 // with all four on admitted all four units. PO+ asks for none of them.
+//
+// The EU (ULES-00645 1.01) and JP (ULJM-05193 1.02) titles ask the same way
+// for their own region's releases: ULES00008, ULES00284, ULES00382 and
+// ULES00645201; ULJM05001, ULJM05047, ULJM05150 and ULJM05193201 (read from
+// each title's scenario, not checked live).
 
 #include "install/user_data.hpp"
 #include "save_data/save_transfer.hpp"
@@ -44,12 +49,19 @@ namespace mgs::other_saves {
 struct Save {
     const char *label, *key, *folder, *help;
 };
+#if defined(MGS_REGION_EU)
+inline constexpr const char *kFolders[] = {"ULES00008", "ULES00284", "ULES00382", "ULES00645201"};
+#elif defined(MGS_REGION_JP)
+inline constexpr const char *kFolders[] = {"ULJM05001", "ULJM05047", "ULJM05150", "ULJM05193201"};
+#else
+inline constexpr const char *kFolders[] = {"ULUS10006", "ULUS10077", "ULUS10108", "ULUS10202201"};
+#endif
 inline constexpr std::array<Save, 4> kSaves{{
-    {"Metal Gear Ac!d", "game.save_acid", "ULUS10006", "The title finds a Metal Gear Ac!d save and gives Teliko."},
-    {"Metal Gear Ac!d 2", "game.save_acid2", "ULUS10077", "The title finds a Metal Gear Ac!d 2 save and gives Venus."},
-    {"Digital Graphic Novel", "game.save_dgn", "ULUS10108",
+    {"Metal Gear Ac!d", "game.save_acid", kFolders[0], "The title finds a Metal Gear Ac!d save and gives Teliko."},
+    {"Metal Gear Ac!d 2", "game.save_acid2", kFolders[1], "The title finds a Metal Gear Ac!d 2 save and gives Venus."},
+    {"Digital Graphic Novel", "game.save_dgn", kFolders[2],
      "The title finds a Metal Gear Solid Digital Graphic Novel save and gives Zero."},
-    {"Portable Ops save 201", "game.save_po201", "ULUS10202201",
+    {"Portable Ops save 201", "game.save_po201", kFolders[3],
      "The title finds a Portable Ops save named 201 and gives Gako."},
 }};
 inline std::array<bool, kSaves.size()> on{};

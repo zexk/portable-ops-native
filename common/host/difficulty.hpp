@@ -1,8 +1,8 @@
 #pragma once
 
 // Game > Difficulty: play at the game's own Easy, Normal or Extreme whatever
-// the save was started on, without changing the save (PO ULUS-10202 1.02;
-// PO+ is not wired).
+// the save was started on, without changing the save (PO ULUS-10202 1.02,
+// and through po_release.hpp the EU and JP releases; PO+ is not wired).
 //
 // The difficulty is link variable 0x48, a word on MGS3's scale: the title's
 // new game sets 20, 30 or 50 (Easy, Normal, Extreme; MGS3's Hard, 40, is
@@ -42,6 +42,7 @@ struct Addresses {
     std::uint32_t snapshot_all;  // live to snapshot, every variable
     std::uint32_t snapshot_one;  // live to snapshot, one variable
     std::uint32_t restore;       // snapshot to live
+    bool snapshot_is_pointer = false;  // `snapshot` holds its address (PO EU)
 };
 constexpr std::uint32_t kDifficulty = 0x48u;
 
@@ -114,8 +115,9 @@ inline void apply(psprecomp::GuestMemory &memory) {
 
 inline void keep_snapshot(psprecomp::Runtime &runtime, std::uint32_t) {
     auto &memory = runtime.memory();
-    if (active && memory.load32(at.snapshot + kDifficulty) == written)
-        memory.store32(at.snapshot + kDifficulty, real);
+    const std::uint32_t snapshot = at.snapshot_is_pointer ? memory.load32(at.snapshot) : at.snapshot;
+    if (active && memory.contains(snapshot + kDifficulty, 4u) && memory.load32(snapshot + kDifficulty) == written)
+        memory.store32(snapshot + kDifficulty, real);
 }
 
 inline void wrap_snapshot_all(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {

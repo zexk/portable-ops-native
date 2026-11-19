@@ -24,7 +24,8 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EDITIONS = {'po': ('MGSPO_', 'PortableOpsNative'), 'pop': ('MGSPOP_', 'PortableOpsPlusNative')}
+EDITIONS = {'po': ('MGSPO_', 'PortableOpsNative'), 'po-eu': ('MGSPO_', 'PortableOpsNative'), 'po-jp': ('MGSPO_', 'PortableOpsNative'),
+            'pop': ('MGSPOP_', 'PortableOpsPlusNative')}
 
 
 def disc_stages(disc):

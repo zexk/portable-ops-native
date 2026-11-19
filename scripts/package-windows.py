@@ -23,11 +23,11 @@ ntdll ole32 oleaut32 powrprof propsys psapi rpcrt4 secur32 setupapi shell32 shlw
 ucrtbase user32 userenv usp10 version winhttp wininet winmm winspool wintrust
 ws2_32 wtsapi32 xinput1_4 vulkan-1""".split())
 
-TARGETS = {'po': 'PortableOpsNative', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative',
+TARGETS = {'po': 'PortableOpsNative', 'po-eu': 'PortableOpsNative', 'po-jp': 'PortableOpsNative', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative',
            'pop-jp': 'PortableOpsPlusNative'}
-# The staged folder and the archive name the release; Portable Ops+'s
+# The staged folder and the archive name the release; each game's
 # European and Japanese editions build the same program for their own disc.
-LABELS = {'po': 'PortableOpsNative', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative-EU',
+LABELS = {'po': 'PortableOpsNative', 'po-eu': 'PortableOpsNative-EU', 'po-jp': 'PortableOpsNative-JP', 'pop': 'PortableOpsPlusNative', 'pop-eu': 'PortableOpsPlusNative-EU',
           'pop-jp': 'PortableOpsPlusNative-JP'}
 WINDOWS = os.name == 'nt'
 

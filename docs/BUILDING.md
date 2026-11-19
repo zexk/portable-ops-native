@@ -27,12 +27,17 @@ corpora below before using it for normal play.
 | Edition | CMake edition | Program | Disc |
 | --- | --- | --- | --- |
 | PO NA | `po` | `PortableOpsNative` | ULUS10202 |
+| PO EU | `po-eu` | `PortableOpsNative` | ULES00645 |
+| PO JP | `po-jp` | `PortableOpsNative` | ULJM05193 |
 | PO+ NA | `pop` | `PortableOpsPlusNative` | ULUS10290 |
 | PO+ EU | `pop-eu` | `PortableOpsPlusNative` | ULES01003 |
 | PO+ JP | `pop-jp` | `PortableOpsPlusNative` | ULJM05261 |
 
 Use separate build directories and the matching ISO for each edition.
 PO+ data lives under `PortableOpsPlusNative` rather than `PortableOpsNative`.
+PO EU and JP load the engine's modules and stages where PO NA does (JP) or
+higher (EU: sound2 at `0x08B1A100`, stages at `0x08B7D000`), seen in headless
+boots on 2026-11-19; `stage-images.py` knows each edition's base.
 
 ## Stage and module code
 
