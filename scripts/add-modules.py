@@ -15,8 +15,8 @@ runs. Then rebuild: cmake -S . -B out/<edition> && cmake --build out/<edition>.
 
 A dump with a .relocs file beside it (stage-images.py writes one: the words
 that change when the stage or the engine moves) is recompiled as function
-templates instead (psp_recomp --templates, meta.txt format=templates): its
-library keeps a table and a thunk per function, and the templates go to
+templates instead (psp_recomp --templates, meta.txt format=templates2): its
+library keeps its functions' tables and one dispatcher, and the templates go to
 profiles/templates/, one library shared by every edition of both games
 (pool_templates). Run one add-modules at a time: the pool is shared.
 """
@@ -35,6 +35,9 @@ TEMPLATES = ROOT / 'profiles' / 'templates'
 # Source per template chunk: big enough to share the headers, small enough to
 # compile in the memory a generated unit gets.
 CHUNK_BYTES = 1 << 20
+# meta.txt of a module built from templates; a module of an older layout is
+# built again.
+TEMPLATES_FORMAT = 'format=templates2'
 # Modules left to the interpreter.
 SKIP = set()
 NAME = re.compile(r'^mod([0-9A-F]{8})_(.+)_([0-9A-F]{16})$')
@@ -73,7 +76,7 @@ def main():
             lines = (target / 'meta.txt').read_text().splitlines()
             # A module moves from units to templates, never back: a dump of
             # a stage taken at run time has no .relocs.
-            if 'coverage=' + coverage in lines and ('format=templates' in lines or not relocs.exists()):
+            if 'coverage=' + coverage in lines and (TEMPLATES_FORMAT in lines or not relocs.exists()):
                 continue
         overlays.mkdir(parents=True, exist_ok=True)
         # Import stubs inside the code (<id>.stubs, offsets START-END a line)
@@ -100,7 +103,7 @@ def main():
         staged = pathlib.Path(tempfile.mkdtemp(dir=overlays))
         templates = ['--templates', str(relocs)] if relocs.exists() else []
         meta = ('base=0x%08X\nname=%s\nsize=%d\ncode_size=%d\nhash=0x%016X\nsource=%s\ncoverage=%s\n'
-                % (base, name, len(data), len(data), digest, dump.name, coverage) + ('format=templates\n' if templates else ''))
+                % (base, name, len(data), len(data), digest, dump.name, coverage) + (TEMPLATES_FORMAT + '\n' if templates else ''))
 
         def generate(dump=dump, base=base, staged=staged, exclude=exclude, templates=templates, prefix=prefix, meta=meta):
             elf = staged / 'module.elf'

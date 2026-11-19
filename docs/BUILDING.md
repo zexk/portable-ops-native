@@ -59,8 +59,8 @@ image's relocated words beside it (`.relocs`: the words that change when the
 stage or the engine moves), and `add-modules.py` then recompiles the image as
 templates: one per function, named by a hash of its code, pooled in
 `profiles/templates/` for every edition of both games. A stage's own library
-keeps a table and a thunk per function; the code is in one `templates`
-library beside the overlays. The same function in another stage, at another
+keeps its functions' tables and one dispatcher; the code is in one
+`templates` library beside the overlays. The same function in another stage, at another
 base (PO+'s online stages), in another region or in the other game is the
 same template, compiled once. On 2026-11-19, PO NA 1.02's 182 stage images
 held 162,296 functions and 7,217 distinct templates: its overlay directory
