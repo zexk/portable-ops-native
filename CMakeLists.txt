@@ -30,9 +30,12 @@ else()
 endif()
 
 # Each edition's directory holds its own generated/ corpus; the releases of one
-# game share their profile source; common/ is shared MGS code.
+# game share their profile source; common/ is shared MGS code. Stage code is
+# built from function templates every edition of both games shares
+# (profiles/templates/, scripts/add-modules.py).
 portablekit_add_game(${target}
     PROFILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${MGS_EDITION}"
+    TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/templates"
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp")
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/common/host")
 if(MGS_EDITION MATCHES "-(eu|jp)$")

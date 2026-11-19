@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot every stage on the disc once, with the interpreter off.
 
-usage: scripts/stage-sweep.py po|pop DATA_DIR [SECONDS] [JOBS] [STAGE...]
+usage: scripts/stage-sweep.py po|po-eu|po-jp|pop|pop-eu|pop-jp DATA_DIR [SECONDS] [JOBS] [STAGE...]
 
 Each stage is reached by redirecting the title's stage request to it
 (<prefix>_STAGE_REDIRECT=title=<stage>), headless (<prefix>_NO_RENDER,
@@ -25,7 +25,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EDITIONS = {'po': ('MGSPO_', 'PortableOpsNative'), 'po-eu': ('MGSPO_', 'PortableOpsNative'), 'po-jp': ('MGSPO_', 'PortableOpsNative'),
-            'pop': ('MGSPOP_', 'PortableOpsPlusNative')}
+            'pop': ('MGSPOP_', 'PortableOpsPlusNative'), 'pop-eu': ('MGSPOP_', 'PortableOpsPlusNative'),
+            'pop-jp': ('MGSPOP_', 'PortableOpsPlusNative')}
 
 
 def disc_stages(disc):

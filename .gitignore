@@ -8,5 +8,6 @@ profiles/*/game/
 profiles/*/generated/
 profiles/*/overlays/
 profiles/*/units/
+profiles/templates/
 # Recompiled module corpora: generated from the player's dumps.
 __pycache__/

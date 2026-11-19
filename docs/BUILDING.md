@@ -54,6 +54,21 @@ cmake -S . -B out/po
 cmake --build out/po -j2
 ```
 
+Stages are built from function templates. `stage-images.py` writes each
+image's relocated words beside it (`.relocs`: the words that change when the
+stage or the engine moves), and `add-modules.py` then recompiles the image as
+templates: one per function, named by a hash of its code, pooled in
+`profiles/templates/` for every edition of both games. A stage's own library
+keeps a table and a thunk per function; the code is in one `templates`
+library beside the overlays. The same function in another stage, at another
+base (PO+'s online stages), in another region or in the other game is the
+same template, compiled once. On 2026-11-19, PO NA 1.02's 182 stage images
+held 162,296 functions and 7,217 distinct templates: its overlay directory
+went from 684 MB to 97 MB, with the same guest time in st01t2 within the
+noise of four runs. Run one `add-modules.py` at a time: the pool is shared.
+Images without `.relocs` (module dumps) are built as before; a stage already
+built from templates stays so.
+
 Online play keeps `r_net01` loaded, so the stages after it load higher: PO+
 NA 1.01 loads `ntmenu2`, the `n*` maps and the online menus at `0x08B9CC00`
 (seen live on 2026-11-13). Pass that base and the stages after the output

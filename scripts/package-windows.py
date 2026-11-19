@@ -56,6 +56,9 @@ def validate_build(build, edition, profile):
         raise ValueError(f'{profile}: no module corpus')
     files = [build / 'bin' / (TARGETS[edition] + '.exe')]
     files += [build / 'bin' / 'overlays' / (name + '.dll') for name in modules]
+    # The function templates the stage modules share (add-modules.py).
+    if (profile.parent / 'templates' / 'table.cpp').is_file():
+        files.append(build / 'bin' / 'overlays' / 'templates.dll')
     if edition.startswith('pop'):
         files.append(build / 'bin' / 'mpo-server.exe')
     for path in files:

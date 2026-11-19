@@ -19,6 +19,9 @@ def sha256(path):
 
 def check_modules(profile, stage, suffix):
     expected = {p.parent.name + suffix for p in (profile / 'overlays').glob('*/meta.txt')}
+    # The function templates the stage modules share (add-modules.py).
+    if expected and (profile.parent / 'templates' / 'table.cpp').is_file():
+        expected.add('templates' + suffix)
     actual = {p.name for p in (stage / 'overlays').iterdir() if p.is_file()}
     if not expected or actual != expected:
         raise ValueError(f'Module mismatch: missing={sorted(expected - actual)}, extra={sorted(actual - expected)}')

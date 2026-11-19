@@ -12,8 +12,17 @@ psp_recomp, and given the meta.txt (size = code_size = the dump's size, hash =
 its FNV-1a) the build turns into a library the host installs when that code
 runs again. Then its units are pooled (pool_units); without DUMP_DIR only that
 runs. Then rebuild: cmake -S . -B out/<edition> && cmake --build out/<edition>.
+
+A dump with a .relocs file beside it (stage-images.py writes one: the words
+that change when the stage or the engine moves) is recompiled as function
+templates instead (psp_recomp --templates, meta.txt format=templates): its
+library keeps a table and a thunk per function, and the templates go to
+profiles/templates/, one library shared by every edition of both games
+(pool_templates). Run one add-modules at a time: the pool is shared.
 """
+import concurrent.futures
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -22,6 +31,10 @@ import shutil
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / 'profiles' / 'templates'
+# Source per template chunk: big enough to share the headers, small enough to
+# compile in the memory a generated unit gets.
+CHUNK_BYTES = 1 << 20
 # Modules left to the interpreter.
 SKIP = set()
 NAME = re.compile(r'^mod([0-9A-F]{8})_(.+)_([0-9A-F]{16})$')
@@ -38,6 +51,8 @@ def main():
     recomp = ROOT / 'out' / edition / 'portablekit' / 'psp_recomp'
     wrap = ROOT / 'portablekit' / 'tools' / 'wrap_overlay.py'
     overlays = ROOT / 'profiles' / edition / 'overlays'
+    jobs = []  # (prefix, staged directory, its generation), pooled in order
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2))
     for dump in sorted(pathlib.Path(dumps).glob('mod*.bin')) if dumps else []:
         match = NAME.match(dump.stem)
         if not match:
@@ -53,8 +68,13 @@ def main():
         # writes its closure to .startup): coverage=startup compiles only that.
         startup = dump.with_suffix('.startup')
         coverage = 'startup' if startup.exists() else 'full'
-        if (target / 'meta.txt').exists() and 'coverage=' + coverage in (target / 'meta.txt').read_text().splitlines():
-            continue
+        relocs = dump.with_suffix('.relocs')
+        if (target / 'meta.txt').exists():
+            lines = (target / 'meta.txt').read_text().splitlines()
+            # A module moves from units to templates, never back: a dump of
+            # a stage taken at run time has no .relocs.
+            if 'coverage=' + coverage in lines and ('format=templates' in lines or not relocs.exists()):
+                continue
         overlays.mkdir(parents=True, exist_ok=True)
         # Import stubs inside the code (<id>.stubs, offsets START-END a line)
         # stay out of the corpus: calls to them must reach the HLE.
@@ -77,20 +97,97 @@ def main():
         # Full emission covers computed jumps and scheduler continuations that
         # static analysis cannot find. Keep import stubs excluded for the HLE.
         # Generate separately so a failed conversion leaves the old corpus intact.
-        with tempfile.TemporaryDirectory(dir=overlays) as temporary:
-            staged = pathlib.Path(temporary)
+        staged = pathlib.Path(tempfile.mkdtemp(dir=overlays))
+        templates = ['--templates', str(relocs)] if relocs.exists() else []
+        meta = ('base=0x%08X\nname=%s\nsize=%d\ncode_size=%d\nhash=0x%016X\nsource=%s\ncoverage=%s\n'
+                % (base, name, len(data), len(data), digest, dump.name, coverage) + ('format=templates\n' if templates else ''))
+
+        def generate(dump=dump, base=base, staged=staged, exclude=exclude, templates=templates, prefix=prefix, meta=meta):
             elf = staged / 'module.elf'
-            subprocess.run([sys.executable, str(wrap), str(dump), '0x%08X' % base, str(elf)] + exclude, check=True)
-            subprocess.run([str(recomp), str(elf), '--auto', str(staged), '0x%08X' % base, '--prefix', prefix],
+            subprocess.run([sys.executable, str(wrap), str(dump), '0x%08X' % base, str(elf)] + exclude, check=True,
+                           stdout=subprocess.DEVNULL)
+            subprocess.run([str(recomp), str(elf), '--auto', str(staged), '0x%08X' % base, '--prefix', prefix] + templates,
                            check=True, stdout=subprocess.DEVNULL)
             elf.unlink()
-            (staged / 'meta.txt').write_text('base=0x%08X\nname=%s\nsize=%d\ncode_size=%d\nhash=0x%016X\nsource=%s\ncoverage=%s\n'
-                                             % (base, name, len(data), len(data), digest, dump.name, coverage))
-            if target.exists():
-                shutil.rmtree(target)
-            staged.rename(target)
-        print('%s: %d bytes at 0x%08X' % (prefix, len(data), base))
+            (staged / 'meta.txt').write_text(meta)
+        jobs.append((prefix, staged, pool.submit(generate), len(data), base))
+    # Generation runs in parallel; pooling, which shares profiles/templates/,
+    # one module at a time.
+    for prefix, staged, generation, size, base in jobs:
+        try:
+            generation.result()
+        except Exception:
+            shutil.rmtree(staged, ignore_errors=True)
+            raise
+        pool_templates(staged)
+        target = overlays / prefix
+        if target.exists():
+            shutil.rmtree(target)
+        staged.rename(target)
+        print('%s: %d bytes at 0x%08X' % (prefix, size, base), flush=True)
+    pool.shutdown()
     pool_units(overlays)
+
+
+def pool_templates(module):
+    """Move a module's function templates into the shared template library.
+
+    profiles/templates/ holds every template the overlays of any edition use:
+    append-only chunk_NNNN.cpp files of about CHUNK_BYTES of source (a new
+    edition adds chunks and leaves the old ones, and their objects, alone),
+    templates.txt (a template and its chunk a line) and table.cpp, the
+    library's table of them sorted by id. A template is named t<id>, 16 hex
+    digits of a hash of its text, so one already pooled is not added again.
+    """
+    files = sorted(module.glob('generated_t*.cpp'))
+    if not files:
+        return
+    TEMPLATES.mkdir(parents=True, exist_ok=True)
+    manifest = TEMPLATES / 'templates.txt'
+    known = dict(line.split() for line in manifest.read_text().splitlines()) if manifest.exists() else {}
+    chunks = sorted(TEMPLATES.glob('chunk_*.cpp'))
+    opening, closing = 'namespace psprecomp {\n', '} // namespace psprecomp\n'
+    header = None
+    pending = {}  # chunk path: [bodies]
+    current = chunks[-1] if chunks else None
+    size = current.stat().st_size if current else 0
+    for path in files:
+        name = path.stem[len('generated_'):]
+        if name not in known:
+            text = path.read_text()
+            start = text.index(opening)
+            header = header or text[:start]
+            body = text[start + len(opening):text.rindex(closing)]
+            if current is None or size > CHUNK_BYTES:
+                current = TEMPLATES / ('chunk_%04d.cpp' % len(chunks))
+                chunks.append(current)
+                size = 0
+            pending.setdefault(current, []).append(body)
+            size += len(body)
+            known[name] = current.stem
+        path.unlink()
+    for chunk, bodies in pending.items():
+        text = chunk.read_text() if chunk.exists() else header + opening + closing
+        cut = text.rindex(closing)
+        chunk.write_text(text[:cut] + ''.join(bodies) + text[cut:])
+    if not pending:
+        return
+    manifest.write_text(''.join('%s %s\n' % item for item in sorted(known.items())))
+    names = sorted(known)
+    (TEMPLATES / 'table.cpp').write_text(
+        '// The template library\'s table (host/overlay_module.hpp), written by\n'
+        '// scripts/add-modules.py: every template, sorted by id.\n'
+        '#define PORTABLEKIT_OVERLAY_MODULE 1\n#include "overlay_module.hpp"\n\nnamespace psprecomp {\n'
+        + ''.join('void %s_entry(CorpusRuntime &, AllegrexContext &, std::uint16_t, AotFastView &, const std::uint32_t *);\n'
+                  % name for name in names)
+        # What the overlays' thunks call: the memory view once here, not in
+        # every thunk.
+        + ''.join('static void %s(CorpusRuntime &rt, AllegrexContext &ctx, const std::uint32_t *k) '
+                  '{ auto m = rt.memory().aot_fast_view(); %s_entry(rt, ctx, 0u, m, k); }\n' % (name, name) for name in names)
+        + '} // namespace psprecomp\n\nstatic const portablekit::TemplateEntry kEntries[] = {\n'
+        + ''.join('    {0x%sull, &psprecomp::%s},\n' % (name[1:], name) for name in names)
+        + '};\nstatic const portablekit::TemplateTable kTable{sizeof(kEntries) / sizeof(kEntries[0]), kEntries};\n\n'
+        'const portablekit::TemplateTable *portablekit_template_table() { return &kTable; }\n')
 
 
 def pool_units(overlays):
