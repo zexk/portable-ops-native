@@ -39,14 +39,14 @@ constexpr std::uint32_t kHandler = po::at(0xc918u), kRegister = po::at(0x1c5bc0u
 constexpr std::uint32_t kAlloc = po::at(0x3a478u), kPlay = po::at(0xe540u);
 constexpr std::uint32_t kKey = 0x37000000u | 0x89cdf4u; // .sep, GV_StrCode("segrp_75_furuton")
 // kSound2: sound2 with its data where the US module has it (only data is used).
-constexpr std::uint32_t kSound = 0x271u, kSound2 = po::kSound2 + po::kSound2Data;
+constexpr std::uint32_t kSound = po::kFultonSound, kSound2 = po::kSound2 + po::kSound2Data;
 constexpr std::uint32_t kFoleySound = fulton_audio_catalog::kFirstSound;
 constexpr std::uint32_t kFoleyKey = 0x37d1baeau; // fult_foley
 inline std::uint32_t catalog_address = 0;
 inline std::int32_t catalog_block = -1;
 // Two common extraction effects captured in PW MC as 0x9D3B/0x9D3C.
 // Bank 0x32 has two PO slots (0x272/0x273), 0x11000 bytes, and no stage loads it.
-constexpr std::uint32_t kLiftSound = 0x272u, kLiftKey = 0x37376f7du;
+constexpr std::uint32_t kLiftSound = po::kLiftSound, kLiftKey = 0x37376f7du;
 // The sound context. Code loads it as 0x7FAD8 relative to the data segment
 // (ELF 0x1EED40): a relocatable image, so data offsets are per segment.
 constexpr std::uint32_t kContext = po::at(0x26E818u);
@@ -212,8 +212,8 @@ inline void prepare(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx
     if (!lift_bank.empty()) retype(runtime.memory(), kLiftSound, 2u, lift_bank);
     if (!foley_bank.empty() && catalog(runtime.memory()) == catalog_address && catalog_address)
         retype(runtime.memory(), kFoleySound, fulton_audio_catalog::kSounds, foley_bank);
-    prepare_bank(runtime, ctx, bank, current, kKey, 0x31u, [&runtime, next](auto &context) {
-        prepare_bank(runtime, context, lift_bank, lift_current, kLiftKey, 0x32u,
+    prepare_bank(runtime, ctx, bank, current, kKey, po::kFultonBank, [&runtime, next](auto &context) {
+        prepare_bank(runtime, context, lift_bank, lift_current, kLiftKey, po::kLiftBank,
             [&runtime, next](auto &loaded) {
                 if (foley_bank.empty() || catalog(runtime.memory()) != catalog_address || !catalog_address) {
                     next(loaded); return;
@@ -268,7 +268,7 @@ void play(const Memory &memory, psprecomp::AllegrexContext &ctx, std::uint32_t p
     // Older imported bundles may hold only three foley cues, without the grunt.
     if (foley && sound - kFoleySound >= cue_count(foley_bank)) { next(ctx); return; }
     if (portablekit::hle_extension::env("FULTON_SOUND_2D")) position = 0;
-    const std::uint32_t id = sound == kSound ? 0x31u : foley ? fulton_audio_catalog::kBank : 0x32u;
+    const std::uint32_t id = sound == kSound ? po::kFultonBank : foley ? fulton_audio_catalog::kBank : po::kLiftBank;
     const auto &bytes = sound == kSound ? bank : foley ? foley_bank : lift_bank;
     auto start = [&memory, position, next, sound, id](psprecomp::AllegrexContext &context) {
         dispatch(context, sound, position,
@@ -352,8 +352,8 @@ inline void install(psprecomp::Runtime &) {
         }
         return bytes;
     };
-    bank = load("fulton.sep", 0x31u, 0x8000u);
-    lift_bank = load("fulton-lift.sep", 0x32u, 0x11000u);
+    bank = load("fulton.sep", po::kFultonBank, 0x8000u);
+    lift_bank = load("fulton-lift.sep", po::kLiftBank, 0x11000u);
     foley_bank = load("fulton-foley.sep", fulton_audio_catalog::kBank, fulton_audio_catalog::kCapacity);
     if (!foley_bank.empty() && cue_count(foley_bank) < fulton_audio_catalog::kSounds)
         std::cout << "[fulton] imported assets predate the yank grunt; import them again" << std::endl;

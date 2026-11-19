@@ -128,8 +128,8 @@ constexpr mgs::difficulty::Addresses kDifficulty{po::at(0x1F11D0u), po::at(0x222
 std::size_t classify_sound(std::size_t flagged, std::uint32_t play, std::uint32_t bank, std::uint32_t category) {
     if (category >= 0xC8u && category <= 0xCAu) return mgs::sound_levels::kCutscenes;
     const std::uint32_t kind = play >> 16 & 0xFu;
-    if (kind == 3u && bank >= 56u && bank <= 119u) return mgs::sound_levels::kVoice;
-    if (kind == 5u && (bank == 46u || bank == 47u)) return mgs::sound_levels::kVoice;
+    if (kind == 3u && po::voice_bank(bank)) return mgs::sound_levels::kVoice;
+    if (kind == 5u && po::radio_bank(bank)) return mgs::sound_levels::kVoice;
     // Fulton's private bank: three foleys, then the soldier's grunt.
     if ((play & 0xFFFFu) == mgs::fulton_audio_catalog::kFirstSound + 3u) return mgs::sound_levels::kVoice;
     return flagged;

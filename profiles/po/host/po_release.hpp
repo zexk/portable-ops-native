@@ -116,6 +116,37 @@ inline constexpr std::uint32_t kSound2 = 0x08B1A100u, kSound2Data = 0x140u, kSou
 inline constexpr std::uint32_t kSound2 = 0x08B10100u, kSound2Data = 0u, kSound2Mix = 0x8CA0u;
 #endif
 
+// The sound catalogue (SHDS, US 0x1D779C): JP has 3 banks and 18 sounds more
+// than US and EU, and numbers its banks otherwise (paired by name with
+// tools/portable-ops/regions.py banks; EU numbers them as US). Fulton reuses
+// two of the game's banks, segrp_75_furuton and the two-sound bank after it,
+// and their sounds, and appends a bank and four sounds of its own.
+#if defined(MGS_REGION_JP)
+inline constexpr std::uint32_t kCatalogBanks = 286u, kCatalogSounds = 2665u;
+inline constexpr std::uint32_t kFultonBank = 0x73u, kFultonSound = 0x60Cu, kLiftBank = 0x74u, kLiftSound = 0x60Du;
+#else
+inline constexpr std::uint32_t kCatalogBanks = 283u, kCatalogSounds = 2647u;
+inline constexpr std::uint32_t kFultonBank = 0x31u, kFultonSound = 0x271u, kLiftBank = 0x32u, kLiftSound = 0x272u;
+#endif
+// The banks whose unflagged sounds are voices (sound_levels): US and EU
+// 56-119 (character sets, soldiers' lines, hit grunts) and the radio calls
+// 46-47; JP has them at 42-44, 48-61 and 63-108 (US 73 has no JP partner)
+// and 112-113.
+constexpr bool voice_bank(std::uint32_t bank) {
+#if defined(MGS_REGION_JP)
+    return (bank >= 42u && bank <= 44u) || (bank >= 48u && bank <= 61u) || (bank >= 63u && bank <= 108u);
+#else
+    return bank >= 56u && bank <= 119u;
+#endif
+}
+constexpr bool radio_bank(std::uint32_t bank) {
+#if defined(MGS_REGION_JP)
+    return bank == 112u || bank == 113u;
+#else
+    return bank == 46u || bank == 47u;
+#endif
+}
+
 // The release's offset of the US engine offset `us`.
 consteval std::uint32_t offset(std::uint32_t us) {
     for (const Moved &m : kMoved)

@@ -1,17 +1,23 @@
 #pragma once
 
+#include "po_release.hpp"
+
 #include <cstdint>
 #include <vector>
 
 namespace mgs::fulton_audio_catalog {
-// PO ULUS-10202 1.02 SHDS: append one private bank and four sound ids.
-// Existing ids, live bank pointers and slot.dat offsets keep their values.
-constexpr std::uint32_t kBank = 324, kFirstSound = 2971, kSounds = 4, kCapacity = 0x9000;
+// The game's SHDS: append one private bank and four sound ids. Existing ids,
+// live bank pointers and slot.dat offsets keep their values. The bank and the
+// ids come after the catalogue's 41 reserved banks, its banks and its sounds:
+// 324 and 2971 in US and EU, 327 and 2992 in JP (po_release.hpp).
+constexpr std::uint32_t kReserved = 41u, kBank = kReserved + po::kCatalogBanks,
+                        kFirstSound = kBank + po::kCatalogSounds, kSounds = 4, kCapacity = 0x9000;
 
 template<class Memory>
 std::vector<std::uint8_t> extend(const Memory &memory, std::uint32_t source, std::uint32_t destination) {
     if (!memory.contains(source, 0x34) || memory.load32(source) != 0x53444853u ||
-        memory.load32(source + 0xcu) != 0x0a570029u || memory.load32(source + 0x10u) != 283u)
+        memory.load32(source + 0xcu) != (po::kCatalogSounds << 16 | kReserved) ||
+        memory.load32(source + 0x10u) != po::kCatalogBanks)
         return {};
     constexpr std::uint32_t sounds = kFirstSound + kSounds, banks = kBank + 1;
     constexpr std::uint32_t cue = 0x34, bank = cue + sounds * 8;
@@ -32,8 +38,8 @@ std::vector<std::uint8_t> extend(const Memory &memory, std::uint32_t source, std
         !copy(first, memory.load32(source + 0x20u), kBank * 2)) return {};
     // The initializer counts reserved banks + banks + sounds. Adding a bank
     // already adds one entry, hence three more here for four new sound ids.
-    put(0xcu, 0x0029u | ((2647u + kSounds - 1) << 16));
-    put(0x10u, 284u);
+    put(0xcu, kReserved | ((po::kCatalogSounds + kSounds - 1) << 16));
+    put(0x10u, po::kCatalogBanks + 1u);
     put(0x14u, destination + cue);
     put(0x18u, destination + bank);
     put(0x1cu, destination + slot);

@@ -5,6 +5,7 @@
 // bits and tables padded to match ("wide" below); pixels, vertices and motion
 // headers are otherwise the PSP ones.
 #include "pw_slot.hpp"
+#include "fulton_audio_catalog.hpp"
 #include "fulton_audio_convert.hpp"
 #include "audio/atrac_decoder.hpp"
 
@@ -184,7 +185,7 @@ inline std::map<std::string, Bytes> models(const std::map<std::uint32_t, Bytes> 
 }
 // A sound bank (SP + id, ..., EP + id at its declared size) under another id.
 // PW's segrp_75_furuton, one ATRAC3plus clip, plays in PO as it is once it
-// carries bank id 0x31, PO's own one-sound segrp_75 (sound 0x271).
+// carries bank id 0x31, PO's own one-sound segrp_75 (sound 0x271; JP 0x73 and 0x60C, po_release.hpp).
 inline Bytes bank(std::span<const std::uint8_t> pw, std::uint16_t id) {
     const std::uint32_t size = get(pw, 4);
     if (pw[0] != 'S' || pw[1] != 'P' || size < 0x34 || size > pw.size() || pw[size - 4] != 'E' || pw[size - 3] != 'P')
@@ -200,7 +201,7 @@ inline Bytes bank(std::span<const std::uint8_t> pw, std::uint16_t id) {
 // off. So the PSP balloon is decoded and stored as the 12 kHz ADPCM cue the
 // MC import makes. Without FFmpeg (standalone checks) it stays ATRAC3plus.
 inline Bytes balloon(std::span<const std::uint8_t> pw) {
-    auto copy = bank(pw, 0x31);
+    auto copy = bank(pw, po::kFultonBank);
     portablekit::audio::AtracDecoder decoder;
     if (!portablekit::audio::AtracDecoder::available()) return copy;
     const std::size_t riff = 0x54, end = get(pw, 4) - 4;
@@ -228,7 +229,7 @@ inline Bytes balloon(std::span<const std::uint8_t> pw) {
     if (clip.samples.size() < skip + samples) throw std::runtime_error("Cannot decode PW balloon sound");
     clip.samples.erase(clip.samples.begin(), clip.samples.begin() + skip);
     clip.samples.resize(samples);
-    return fulton_audio_convert::bank({clip}, 0x31, 12000, 0x8000);
+    return fulton_audio_convert::bank({clip}, po::kFultonBank, 12000, 0x8000);
 }
 
 // Chosen cues of a PW sequenced effects bank as a small bank of their own.
@@ -412,10 +413,10 @@ inline std::map<std::string, Bytes> bundle(const pw_slot::Source &source) {
             if (name == "segrp_75_furuton.sep")
                 // ponytail: 12 kHz fits the 4.36 s effect in PO's 32 KiB slot;
                 // use a larger private bank if full-bandwidth audio is needed.
-                take("fulton.sep", [&] { return fulton_audio_convert::bank({cue(bytes, 0)}, 0x31, 12000, 0x8000); });
+                take("fulton.sep", [&] { return fulton_audio_convert::bank({cue(bytes, 0)}, po::kFultonBank, 12000, 0x8000); });
             if (name == "segrp_0_jochu_2other.sep") {
                 take("fulton-lift.sep", [&] {
-                    return fulton_audio_convert::bank({cue(bytes, 104), cue(bytes, 105)}, 0x32, 44100, 0x11000);
+                    return fulton_audio_convert::bank({cue(bytes, 104), cue(bytes, 105)}, po::kLiftBank, 44100, 0x11000);
                 });
                 if (foley.empty()) foley = {cue(bytes, 32), cue(bytes, 74), cue(bytes, 37)};
             }
@@ -425,10 +426,10 @@ inline std::map<std::string, Bytes> bundle(const pw_slot::Source &source) {
         if (name == "segrp_0_jochu_2other.sep") {
             // Sounds 0x9D3B and 0x9D3C (yank, release) as PO bank 0x32; attach
             // effects 0x9CF3, 0x9D1D and 0x9CF8 as the port's private bank.
-            take("fulton-lift.sep", [&] { return cues(bytes, 0x32, {104, 105}, 0x11000); });
+            take("fulton-lift.sep", [&] { return cues(bytes, po::kLiftBank, {104, 105}, 0x11000); });
             take("fulton-foley.sep", [&] {
                 const auto voice = resources.find(0x3716b682u);
-                return cues(bytes, 0x144, {32, 74, 37}, 0x9000,
+                return cues(bytes, fulton_audio_catalog::kBank, {32, 74, 37}, 0x9000,
                             voice == resources.end() ? std::span<const std::uint8_t>{} : voice->second);
             });
         }
@@ -438,7 +439,7 @@ inline std::map<std::string, Bytes> bundle(const pw_slot::Source &source) {
         // MC build 25294658, PE 0x6AA628A0: confirmed ordinary-soldier yank
         // vocal, bank 0xD88 cue 6. Other voice families remain unmapped.
         if (foley.size() == 3) foley.push_back(fulton_audio_convert::cue(resources.at(0x3716b682u), 6));
-        if (!foley.empty()) out["fulton-foley.sep"] = fulton_audio_convert::bank(foley, 0x144, 44100, 0x9000);
+        if (!foley.empty()) out["fulton-foley.sep"] = fulton_audio_convert::bank(foley, fulton_audio_catalog::kBank, 44100, 0x9000);
         if (out.size() != 9 || foley.size() != 4)
             throw std::runtime_error("Master Collection data lacks a supported Fulton motion or sound");
     }
