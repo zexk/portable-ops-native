@@ -60,6 +60,11 @@ inline psprecomp::Runtime::RecompiledFunction original_request = nullptr;
 inline std::uint32_t request_address = 0;
 
 inline std::string_view redirect_target(std::string_view name, std::string_view rule) {
+    // Several rules, comma-separated: the first for this stage applies.
+    if (const auto comma = rule.find(','); comma != std::string_view::npos) {
+        const auto first = redirect_target(name, rule.substr(0, comma));
+        return !first.empty() ? first : redirect_target(name, rule.substr(comma + 1));
+    }
     const auto equals = rule.find('=');
     if (equals == std::string_view::npos || rule.substr(0, equals) != name) return {};
     const auto target = rule.substr(equals + 1);
@@ -74,8 +79,8 @@ inline void request(psprecomp::CorpusRuntime &runtime, psprecomp::AllegrexContex
     // Bounded: stage names are at most a dozen characters.
     auto &memory = static_cast<psprecomp::Runtime &>(runtime).memory();
     std::string name = memory.read_c_string(ctx.gpr[4], 32u);
-    // <prefix>_STAGE_REDIRECT=from=to (research only): the request for stage
-    // `from` loads `to`. Longer names use a temporary guest stack buffer:
+    // <prefix>_STAGE_REDIRECT=from=to[,from=to...] (research only): the
+    // request for stage `from` loads `to`. Longer names use a temporary guest stack buffer:
     // PO 1.02's 0x39A20 copies the name into its loader before returning.
     // The stage starts with whatever state the game has, not a mission's.
     if (const char *redirect = portablekit::env("STAGE_REDIRECT")) {

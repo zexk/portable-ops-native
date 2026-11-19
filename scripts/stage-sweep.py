@@ -4,7 +4,8 @@
 usage: scripts/stage-sweep.py po|po-eu|po-jp|pop|pop-eu|pop-jp DATA_DIR [SECONDS] [JOBS] [STAGE...]
 
 Each stage is reached by redirecting the title's stage request to it
-(<prefix>_STAGE_REDIRECT=title=<stage>), headless (<prefix>_NO_RENDER,
+(<prefix>_STAGE_REDIRECT=title=<stage>, through r_main01 where the
+release loads it after the title), headless (<prefix>_NO_RENDER,
 <prefix>_NO_AUDIO) and with PSPRECOMP_NO_INTERPRETER=1, for SECONDS (40) of
 real time, JOBS (2) at once. A stage passes when the game asked for it, a
 stage image found its corpus after that, and nothing stopped the run; code
@@ -41,7 +42,11 @@ def disc_stages(disc):
 def run(program, prefix, profile, stage, seconds):
     env = dict(os.environ, PSPRECOMP_NO_INTERPRETER='1')
     env.update({prefix + 'DATA_DIR': str(profile), prefix + 'NO_RENDER': '1', prefix + 'NO_AUDIO': '1',
-                prefix + 'STAGE_REDIRECT': 'title=' + stage})
+                # PO EU loads its resident module r_main01 after the title, not
+                # before it (init, r_title, title): skipping the title skipped it,
+                # and stages read its layouts through a null pointer. Its r_title
+                # loads r_main01 instead; no other release asks for r_title first.
+                prefix + 'STAGE_REDIRECT': 'r_title=r_main01,title=' + stage})
     process = subprocess.Popen([str(program)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, errors='replace')
     try:
