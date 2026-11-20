@@ -2,6 +2,7 @@
 """Recompile dumped game modules, one library each.
 
 usage: scripts/add-modules.py po|po-eu|po-jp|pop|pop-eu|pop-jp [DUMP_DIR]
+       scripts/add-modules.py --pool-templates GENERATED_DIR POOL_DIR
 
 A run with <prefix>_DUMP_MODULES=DUMP_DIR writes the code of every module it
 loads, as it is in memory at its first run (the game patches stage code after
@@ -132,7 +133,7 @@ def main():
     pool_units(overlays)
 
 
-def pool_templates(module):
+def pool_templates(module, pool=TEMPLATES):
     """Move a module's function templates into the shared template library.
 
     profiles/templates/ holds every template the overlays of any edition use:
@@ -145,10 +146,10 @@ def pool_templates(module):
     files = sorted(module.glob('generated_t*.cpp'))
     if not files:
         return
-    TEMPLATES.mkdir(parents=True, exist_ok=True)
-    manifest = TEMPLATES / 'templates.txt'
+    pool.mkdir(parents=True, exist_ok=True)
+    manifest = pool / 'templates.txt'
     known = dict(line.split() for line in manifest.read_text().splitlines()) if manifest.exists() else {}
-    chunks = sorted(TEMPLATES.glob('chunk_*.cpp'))
+    chunks = sorted(pool.glob('chunk_*.cpp'))
     opening, closing = 'namespace psprecomp {\n', '} // namespace psprecomp\n'
     header = None
     pending = {}  # chunk path: [bodies]
@@ -162,7 +163,7 @@ def pool_templates(module):
             header = header or text[:start]
             body = text[start + len(opening):text.rindex(closing)]
             if current is None or size > CHUNK_BYTES:
-                current = TEMPLATES / ('chunk_%04d.cpp' % len(chunks))
+                current = pool / ('chunk_%04d.cpp' % len(chunks))
                 chunks.append(current)
                 size = 0
             pending.setdefault(current, []).append(body)
@@ -177,7 +178,7 @@ def pool_templates(module):
         return
     manifest.write_text(''.join('%s %s\n' % item for item in sorted(known.items())))
     names = sorted(known)
-    (TEMPLATES / 'table.cpp').write_text(
+    (pool / 'table.cpp').write_text(
         '// The template library\'s table (host/overlay_module.hpp), written by\n'
         '// scripts/add-modules.py: every template, sorted by id.\n'
         '#define PORTABLEKIT_OVERLAY_MODULE 1\n#include "overlay_module.hpp"\n\nnamespace psprecomp {\n'
@@ -260,4 +261,12 @@ def pool_units(overlays):
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:2] == ['--pool-templates']:
+        if len(sys.argv) != 4:
+            sys.exit('usage: add-modules.py --pool-templates GENERATED_DIR POOL_DIR')
+        generated = pathlib.Path(sys.argv[2])
+        if not generated.is_dir():
+            sys.exit(f'Generated template directory does not exist: {generated}')
+        pool_templates(generated, pathlib.Path(sys.argv[3]))
+    else:
+        main()

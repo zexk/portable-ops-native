@@ -33,7 +33,13 @@ endif()
 # game share their profile source; common/ is shared MGS code. Stage code is
 # built from function templates every edition of both games shares
 # (profiles/templates/, scripts/add-modules.py).
+set(MGS_ENGINE_TEMPLATES "" CACHE PATH "Experimental engine registries (<edition>/generated_registry.cpp) and shared pool/ directory")
+if(MGS_ENGINE_TEMPLATES)
+    set(engine_options ENGINE_REGISTRY "${MGS_ENGINE_TEMPLATES}/${MGS_EDITION}/generated_registry.cpp"
+        ENGINE_TEMPLATE_DIR "${MGS_ENGINE_TEMPLATES}/pool")
+endif()
 portablekit_add_game(${target}
+    ${engine_options}
     PROFILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${MGS_EDITION}"
     TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/templates"
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp")

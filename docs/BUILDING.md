@@ -39,6 +39,56 @@ PO EU and JP load the engine's modules and stages where PO NA does (JP) or
 higher (EU: sound2 at `0x08B1A100`, stages at `0x08B7D000`), seen in headless
 boots on 2026-11-19; `stage-images.py` knows each edition's base.
 
+### Experimental shared engine
+
+The default build compiles the EBOOT into direct-call units. To compare it
+with a shared engine, generate each edition's registry from its decrypted
+EBOOT and put its function bodies in the same pool:
+
+```sh
+cmake --build out/po --target psp_recomp
+engine="$PWD/out/engine-templates"
+edition=po
+out/po/portablekit/psp_recomp /path/to/EBOOT.ELF --auto "$engine/$edition" 0x08804000 --elf-templates
+python3 scripts/add-modules.py --pool-templates "$engine/$edition" "$engine/pool"
+```
+
+Repeat the last two commands with the matching EBOOT and edition for each
+game or region to include. Pool one edition at a time. Build after pooling
+the last edition so all hosts use the same library:
+
+```sh
+cmake -S . -B "out/$edition-shared" -G Ninja -DMGS_EDITION="$edition" -DMGS_ENGINE_TEMPLATES="$engine"
+cmake --build "out/$edition-shared" --target PortableOpsNative
+```
+
+Use `PortableOpsPlusNative` for PO+. A fresh build directory also needs
+the edition's usual stage and system-module libraries under `bin/overlays`
+(building the default target builds them). On Linux the experimental build
+puts `libportablekit_engine_templates.so` in `bin/lib`. Each host keeps
+its own address tables; the stage template library still loads separately.
+
+Across the six EBOOTs listed above, 36,136 edition-local template bodies
+reduce to 11,114 distinct bodies. 3,323 occur in both PO and PO+ and 1,178
+also occur in the stage pool. All six Linux hosts booted their title screen
+with the interpreter disabled and the same 69.0 MB engine library. All
+three PO regions loaded `st01t2`; all three PO+ regions loaded
+`bossrush01pt`. A PO NA host given the JP registry rejected it. With
+that library counted once, the six stripped hosts total 106.5 MB, compared
+with 282.5 MB for the six existing stripped direct builds. These totals
+exclude stage libraries and assets. Direct PO+ NA was built in Release;
+the other direct builds and all shared builds used the default CMake build
+type. All used `-O2` for generated engine code.
+
+On Linux PO NA, Communications Base measured 5.85 ms of guest time per
+frame with direct units and 5.80 ms with the six-edition library. Both
+held 20 fps. Briefing measured 0.90 and 0.85 ms at 30 fps. These are
+medians of the last six one-second samples in two 12-second runs per build
+and scene, with the interpreter disabled and GCC 16.2 at `-O2`. Run-to-run
+variation exceeded the difference between builds. A separate call-heavy
+file lookup with eight extension comparisons took 135 ns with direct units
+and 176 ns with templates.
+
 ## Stage and module code
 
 The engine loads sound, file-system and compression modules, plus one stage
