@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <bit>
+#include <cmath>
 #include <string>
 
 #include "portablekit/hle_extension.hpp"
@@ -80,7 +81,8 @@ inline void frame(psprecomp::Runtime &runtime) {
     if (!memory.contains(player, 0xc00u)) return;
 
     const auto f32 = [&](std::uint32_t at) {
-        return std::bit_cast<float>(memory.load32(at));
+        const float value = std::bit_cast<float>(memory.load32(at));
+        return std::isfinite(value) ? value : 0.0f;
     };
     const auto s16 = [&](std::uint32_t at) {
         return static_cast<int>(static_cast<std::int16_t>(memory.load16(at)));
@@ -102,8 +104,8 @@ inline void frame(psprecomp::Runtime &runtime) {
     const int n = std::snprintf(line, sizeof(line),
         "{\"type\":\"player\",\"frame\":%llu,\"position\":[%.4f,%.4f,%.4f],"
         "\"rotation\":%.3f,\"head\":%u,\"body_yaw\":%d,"
-        "\"motion\":0x%X,\"archive\":0x%X,\"upper\":0x%X,"
-        "\"held\":0x%X,\"pressed\":0x%X,\"pad\":0x%X}\n",
+        "\"motion\":%u,\"archive\":%u,\"upper\":%u,"
+        "\"held\":%u,\"pressed\":%u,\"pad\":%u}\n",
         static_cast<unsigned long long>(state.frames++),
         f32(player + 0x100u), f32(player + 0x104u), f32(player + 0x108u),
         turn, memory.load32(player + 0x130u) >> 16, s16(player + 0x13au),
