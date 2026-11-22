@@ -19,6 +19,7 @@
 #include "portablekit/hle_extension.hpp"
 #include "profile.hpp"
 #include "settings/settings.hpp"
+#include "world_bridge.hpp"
 
 #include "psprecomp/runtime.hpp"
 
@@ -369,8 +370,9 @@ inline void install_look(psprecomp::Runtime &runtime, std::uint32_t component, s
 // a cutscene, a load), nothing will, and they are dropped, so the camera does
 // not jump when it next runs. Dropping them every frame lost the mouse
 // whenever the camera step ran between it and the input step (Prediction).
-inline void camera_frame(psprecomp::Runtime &) {
+inline void camera_frame(psprecomp::Runtime &rt) {
     if (!std::exchange(camera_state.input_ran, false)) portablekit::camera::discard();
+    world_bridge::frame(rt);
 }
 
 inline bool camera_driving() { return camera_state.player_input != nullptr; }
