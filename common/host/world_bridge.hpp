@@ -36,6 +36,8 @@ namespace mgs::world_bridge {
 struct State {
     bool enabled = false;
     std::uint32_t player_pointer = 0u;
+    std::uint32_t camera_pointer = 0u;   // captured from the camera update hook
+    std::uint32_t settings_pointer = 0u; // control settings, for the weapon id
     std::uint64_t frames = 0;
 #if defined(__unix__) || defined(__APPLE__)
     int fd = -1;
@@ -45,7 +47,8 @@ struct State {
 
 inline State state;
 
-inline void install(psprecomp::Runtime &, std::uint32_t player_pointer) {
+inline void install(psprecomp::Runtime &, std::uint32_t player_pointer,
+                    std::uint32_t settings_pointer = 0u) {
 #if defined(__unix__) || defined(__APPLE__)
     if (portablekit::hle_extension::env("WORLD_BRIDGE") == nullptr) return;
     const char *port_text = portablekit::hle_extension::env("WORLD_BRIDGE_PORT");
@@ -66,13 +69,18 @@ inline void install(psprecomp::Runtime &, std::uint32_t player_pointer) {
     inet_pton(AF_INET, "127.0.0.1", &state.target.sin_addr);
     state.fd = fd;
     state.player_pointer = player_pointer;
+    state.settings_pointer = settings_pointer;
     state.enabled = true;
     std::printf("[world-bridge] player state -> UDP 127.0.0.1:%d\n", port);
     std::fflush(stdout);
 #else
     (void)player_pointer;
+    (void)settings_pointer;
 #endif
 }
+
+// The camera actor has no global pointer; capture it from the update hook's a0.
+inline void set_camera(std::uint32_t pointer) { state.camera_pointer = pointer; }
 
 inline void frame(psprecomp::Runtime &runtime) {
     if (!state.enabled) return;
@@ -100,18 +108,41 @@ inline void frame(psprecomp::Runtime &runtime) {
     }
 
     const double turn = static_cast<double>(s16(player + 0x734u)) * 360.0 / 65536.0;
-    char line[512];
+
+    float eye[3]={0.0f,0.0f,0.0f}, target[3]={0.0f,0.0f,0.0f};
+    int camera_yaw=0;
+    if (state.camera_pointer && memory.contains(state.camera_pointer, 0x400u)) {
+        for (int i=0;i<3;i++) {
+            eye[i] = f32(state.camera_pointer + 0x370u + 4u*i);
+            target[i] = f32(state.camera_pointer + 0x380u + 4u*i);
+        }
+        camera_yaw = static_cast<int>(s16(state.camera_pointer + 0x328u) *
+                                      360.0 / 65536.0);
+    }
+    std::uint32_t weapon=0u;
+    if (state.settings_pointer) {
+        const std::uint32_t settings = memory.load32(state.settings_pointer);
+        if (memory.contains(settings, 0x774u))
+            weapon = memory.load16(settings + 0x770u);
+    }
+
+    char line[768];
     const int n = std::snprintf(line, sizeof(line),
         "{\"type\":\"player\",\"frame\":%llu,\"position\":[%.4f,%.4f,%.4f],"
         "\"rotation\":%.3f,\"head\":%u,\"body_yaw\":%d,"
         "\"motion\":%u,\"archive\":%u,\"upper\":%u,"
-        "\"held\":%u,\"pressed\":%u,\"pad\":%u}\n",
+        "\"held\":%u,\"pressed\":%u,\"pad\":%u,"
+        "\"camera_eye\":[%.4f,%.4f,%.4f],"
+        "\"camera_target\":[%.4f,%.4f,%.4f],"
+        "\"camera_yaw\":%d,\"weapon\":%u}\n",
         static_cast<unsigned long long>(state.frames++),
         f32(player + 0x100u), f32(player + 0x104u), f32(player + 0x108u),
         turn, memory.load32(player + 0x130u) >> 16, s16(player + 0x13au),
         clip, archive, upper_clip,
         memory.load16(player + 0x724u), memory.load16(player + 0x728u),
-        memory.load32(player + 0x720u));
+        memory.load32(player + 0x720u),
+        eye[0], eye[1], eye[2], target[0], target[1], target[2],
+        camera_yaw, weapon);
 #if defined(__unix__) || defined(__APPLE__)
     if (n > 0 && state.fd >= 0)
         ::sendto(state.fd, line, static_cast<std::size_t>(n), 0,

@@ -457,6 +457,7 @@ inline CameraFollowState camera_follow_state;
 // another unit of the stage module), so the rule is restored when the guest
 // function has really returned, not when the first unit hands control back.
 inline void camera_update(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
+    world_bridge::set_camera(ctx.gpr[4]);
     auto &update = camera_follow_state.update;
     if (update.inner) {
         update.around(rt, ctx, {});

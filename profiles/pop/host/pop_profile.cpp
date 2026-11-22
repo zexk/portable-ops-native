@@ -188,7 +188,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
     mgs::discord::install("1572696625606823976");
     mgs::quick_equip::install(runtime, kQuickEquip);
-    mgs::world_bridge::install(runtime, kQuickEquip.player);
+    mgs::world_bridge::install(runtime, kQuickEquip.player, kQuickEquip.settings);
 #if defined(MGS_REGION_JP)
     mgs::eamusement::install();
 #endif
