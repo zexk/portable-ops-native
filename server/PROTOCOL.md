@@ -78,6 +78,19 @@ second offer while one waits is refused with -25, a result for no offer
 with -24. Offers and unread results are kept
 in DIR/trades.bin. Layouts: the encyclopedia's network page, Online trade.
 
+An offer's first `0x20` bytes are its trade conditions: the partner's
+player name at `+4`, u32 LIFE at `+0x14`, u32 Stamina at `+0x18`, then u8
+soldier type, Sense, skill and career at `+0x1C` to `+0x1F`, zero meaning
+NO SETTING. A named partner must be the other offer's player. A slot trades
+only when each soldier meets the other side's conditions: maximum LIFE
+(`+0x28`) and Sense (`+0x34`) at least the value, maximum Stamina (`+0x30`)
+over 100 at least the value, the chosen skill's byte (`+0x40` + skill - 1)
+at 5 (S), the chosen career's bit (career - 1) set in `+0x3C`. Soldier type
+is not checked: its categories are not traced. Offers that would trade no
+slot are not paired. An offer still without a partner after seven days
+comes back untraded; that limit is this server's, as the game cannot
+cancel an offer.
+
 Native clients identify their edition with a `disc=` query parameter on
 both requests to a dedicated server. For a mixed-region pair, the server
 converts the 32-bit type at record offset `+4` in each incoming soldier.

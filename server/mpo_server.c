@@ -1764,10 +1764,13 @@ static int starts(const char *text, const char *prefix) {
  * offered entry i (trade +0x7110 and engine 0x376e0, PO+ US 1.01).
  *
  * Pairing: a player collecting his result is paired with the oldest other
- * offer still waiting, slot for slot; his partner's result is fixed at the
- * same moment. With no partner yet the answer is -26, "Trade in progress...
+ * offer still waiting that names neither side's partner wrongly and trades
+ * at least one slot, slot for slot; a slot trades when each soldier meets
+ * the other offer's conditions. His partner's result is fixed at the same
+ * moment. With no partner yet the answer is -26, "Trade in progress...
  * Please wait.", and the offer keeps waiting, as the game expects: after
- * -26 it leaves the soldiers on offer. Statuses and messages from the trade
+ * -26 it leaves the soldiers on offer. After TRADE_EXPIRY the team comes
+ * back untraded. Statuses and messages from the trade
  * stage's table at 0x7afb0 (PO+ US 1.01, message base resource 264): -25 a
  * team already sent, -24 no team on the server, -26 trade in progress. Offers, and results not yet collected, are kept in
  * DIR/trades.bin, so a restart loses none. */
@@ -1782,7 +1785,15 @@ typedef struct {
     uint8_t records[4][TRADE_RECORD];
     uint32_t state; /* Legacy values 0 and 1 carry no release. Keep the on-disk layout. */
     uint8_t result[8 * TRADE_ENTRY];
+    /* The offer's conditions, its first 0x20 bytes (trade +0x837C, PO+ US
+     * 1.01; the menu's options at +0x81680): +4 the partner's player name,
+     * +0x14 u32 LIFE, +0x18 u32 Stamina, +0x1C u8 soldier type, +0x1D u8
+     * Sense, +0x1E u8 skill, +0x1F u8 career. Zero is NO SETTING. */
+    uint8_t terms[0x20];
+    uint32_t offered; /* Unix time; an offer without a partner comes back after TRADE_EXPIRY */
 } trade_t;
+#define TRADES_MAGIC "MPT\2"
+#define TRADE_EXPIRY (7u * 24u * 3600u) /* this server's choice; the game has no way to cancel */
 static trade_t trades[MAX_TRADES];
 static int trade_count;
 static uint32_t next_trade = 1;
@@ -1909,10 +1920,30 @@ static mpo_release trade_release(const trade_t *trade) {
     return (mpo_release)(trade->state >> TRADE_RELEASE_SHIFT);
 }
 
+/* Whether a soldier record meets an offer's conditions: maximum LIFE
+ * (+0x28), maximum Stamina (+0x30, shown divided by 100), Sense (+0x34), a
+ * skill (+0x40, eleven levels 0 to 5, S being 5) and a career bit (+0x3C).
+ * The soldier type's categories are not traced, so it is not checked. */
+static int meets_terms(const uint8_t *record, const uint8_t *terms) {
+    const uint32_t life = get_le32(terms + 0x14), stamina = get_le32(terms + 0x18);
+    const unsigned sense = terms[0x1d], skill = terms[0x1e], career = terms[0x1f];
+    return (!life || get_le32(record + 0x28) >= life) && (!stamina || get_le32(record + 0x30) / 100 >= stamina) &&
+           (!sense || get_le32(record + 0x34) >= sense) && (!skill || (skill <= 11 && record[0x40 + skill - 1] >= 5)) &&
+           (!career || (career <= 21 && get_le32(record + 0x3c) >> (career - 1) & 1));
+}
+
+/* A named partner must be the other side's player. */
+static int partner_allowed(const trade_t *a, const trade_t *b) {
+    const char *named = (const char *)a->terms + 4;
+    return !named[0] || !strncasecmp(named, b->name, 16);
+}
+
 /* Eligibility is symmetric. Both customers keep their unit if its counterpart
- * cannot be represented. Legacy clients still trade with each other. */
+ * cannot be represented or either side's conditions turn it down. Legacy
+ * clients still trade with each other. */
 static int received_type(const trade_t *a, const trade_t *b, unsigned slot) {
-    if (!b || empty_record(a->records[slot]) || empty_record(b->records[slot]))
+    if (!b || empty_record(a->records[slot]) || empty_record(b->records[slot]) ||
+        !meets_terms(b->records[slot], a->terms) || !meets_terms(a->records[slot], b->terms))
         return -1;
     const mpo_release target = trade_release(a), source = trade_release(b);
     if (source == target) return 0; /* The record is copied byte for byte. */
@@ -1947,7 +1978,7 @@ static void trades_save(void) {
     snprintf(path, sizeof path, "%s/trades.bin", data_dir);
     snprintf(part, sizeof part, "%s.part", path);
     FILE *f = fopen(part, "wb");
-    if (!f || fwrite(&next_trade, sizeof next_trade, 1, f) != 1 ||
+    if (!f || fwrite(TRADES_MAGIC, 4, 1, f) != 1 || fwrite(&next_trade, sizeof next_trade, 1, f) != 1 ||
         fwrite(trades, sizeof *trades, (size_t)trade_count, f) != (size_t)trade_count || fclose(f)) {
         printf("web trades: cannot save %s\n", path);
         return;
@@ -1962,7 +1993,9 @@ static void trades_load(void) {
     FILE *f = fopen(path, "rb");
     if (!f)
         return;
-    if (fread(&next_trade, sizeof next_trade, 1, f) == 1)
+    char magic[4];
+    /* Files from before offers kept their conditions are not read. */
+    if (fread(magic, 4, 1, f) == 1 && !memcmp(magic, TRADES_MAGIC, 4) && fread(&next_trade, sizeof next_trade, 1, f) == 1)
         trade_count = (int)fread(trades, sizeof *trades, MAX_TRADES, f);
     fclose(f);
 }
@@ -1997,7 +2030,9 @@ static int trade_request(client_t *c, const char *name, char *form, mpo_release 
         t->id = next_trade++, t->user = user_id;
         t->state = (uint32_t)release << TRADE_RELEASE_SHIFT;
         put_fixed((uint8_t *)t->name, user->player, 16);
+        memcpy(t->terms, body + 0x24, sizeof t->terms);
         memcpy(t->records, body + 0x24 + 0x20, sizeof t->records);
+        t->offered = (uint32_t)time(NULL);
         uint8_t reply[4];
         put_le32(reply, t->id);
         printf("web trade offer %u by %s\n", t->id, user->player);
@@ -2022,15 +2057,26 @@ static int trade_request(client_t *c, const char *name, char *form, mpo_release 
             trades_save();
         }
         trade_t *partner = NULL;
-        for (int i = 0; i < trade_count; i++)
-            if (&trades[i] != t && !(trades[i].state & TRADE_SETTLED) &&
-                ((trade_release(&trades[i]) == MPO_RELEASE_UNKNOWN) == (trade_release(t) == MPO_RELEASE_UNKNOWN)) &&
-                (!partner || trades[i].id < partner->id))
-                partner = &trades[i];
+        for (int i = 0; i < trade_count; i++) {
+            trade_t *other = &trades[i];
+            if (other == t || (other->state & TRADE_SETTLED) ||
+                (trade_release(other) == MPO_RELEASE_UNKNOWN) != (trade_release(t) == MPO_RELEASE_UNKNOWN) ||
+                !partner_allowed(t, other) || !partner_allowed(other, t) || (partner && other->id > partner->id))
+                continue;
+            /* Pair only offers that exchange at least one soldier. */
+            for (unsigned slot = 0; slot < 4; slot++)
+                if (received_type(t, other, slot) >= 0) {
+                    partner = other;
+                    break;
+                }
+        }
         if (partner) {
             trade_settle(partner, t);
             trade_settle(t, partner);
             printf("web trade %u (%s) with %u (%s)\n", t->id, user->player, partner->id, partner->name);
+        } else if ((uint32_t)time(NULL) - t->offered >= TRADE_EXPIRY) {
+            trade_settle(t, NULL);
+            printf("web trade %u (%s): no partner in time, team returned\n", t->id, user->player);
         } else {
             printf("web trade %u (%s): no partner yet\n", t->id, user->player);
             web_binary_reply(c, -26, NULL, 0); /* "Trade in progress... Please wait." */
