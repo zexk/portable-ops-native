@@ -4,13 +4,13 @@
 #undef main
 #include <assert.h>
 
-static void post(const char *body, const char *expected) {
+static void post_to(const char *page, const char *body, const char *expected) {
     int fds[2];
     uint8_t request[BUFFER_SIZE];
     char response[256] = "";
     int n = snprintf((char *)request, sizeof request,
-                     "POST /us/mpo/reguser/reguser.html HTTP/1.0\r\nContent-Length: %zu\r\n\r\n%s",
-                     strlen(body), body);
+                     "POST /us/mpo/reguser/%s HTTP/1.0\r\nContent-Length: %zu\r\n\r\n%s",
+                     page, strlen(body), body);
     assert(n > 0 && (size_t)n < sizeof request);
     assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, fds));
     client_t c = {.fd = fds[0], .kind = WEB, .buffer = request, .have = (size_t)n - 1};
@@ -24,6 +24,8 @@ static void post(const char *body, const char *expected) {
     const char *reply = strstr(response, "\r\n\r\n");
     assert(reply && !strcmp(reply + 4, expected));
 }
+
+static void post(const char *body, const char *expected) { post_to("reguser.html", body, expected); }
 
 static void authenticate(client_t *c, const char *name, const char *password, uint32_t id) {
     uint8_t proof[32] = {0};
@@ -60,29 +62,61 @@ int main(void) {
     authenticate(&c, "ROOKIE", "test+pass", 8);
     assert(!strcmp(c.user->player, "FOX HOUND"));
 
-    post("name=Rookie&passwd=PORTABLE&pname=Other&version=15", "1\n");
-    post("name=Other&passwd=PORTABLE&pname=fox%20hound&version=15", "3\n");
-    post("name=Other&passwd=PORTABLE&pname=Other&version=15", "1\n");
-    post("name=Other&passwd=PORTABLE%00EXTRA&pname=Alias&version=15", "1\n");
-    post("name=Other&passwd=PORTABLE%0AEXTRA&pname=Alias&version=15", "1\n");
+    /* Statuses as ntmenu2's tables show them: 11 account ID in use, 12
+     * player name in use, 1-3 a short field, 9 failed. */
+    post("name=Rookie&passwd=PORTABLE&pname=Other&version=15", "11\n");
+    post("name=Other&passwd=PORTABLE&pname=fox%20hound&version=15", "12\n");
+    post("name=Ot&passwd=PORTABLE&pname=Alias&version=15", "1\n");
+    post("name=Other&passwd=SHORT&pname=Alias&version=15", "2\n");
+    post("name=Other&passwd=PORTABLE&pname=Al&version=15", "3\n");
+    post("name=Other&passwd=PORTABLE&pname=Other&version=15", "9\n");
+    post("name=Other&passwd=PORTABLE%00EXTRA&pname=Alias&version=15", "9\n");
+    post("name=Other&passwd=PORTABLE%0AEXTRA&pname=Alias&version=15", "2\n");
     post("name=+Other&passwd=PORTABLE&pname=Alias&version=15", "1\n");
-    post("name=Other&name=Legacy&passwd=PORTABLE&pname=Alias&version=15", "1\n");
-    post("name=Other&passwd=PORTABLE&pname=Alias&version=99", "1\n");
+    post("name=Other&name=Legacy&passwd=PORTABLE&pname=Alias&version=15", "9\n");
+    post("name=Other&passwd=PORTABLE&pname=Alias&version=99", "9\n");
     snprintf(data_dir, sizeof data_dir, "%s/unavailable", dir);
-    post("name=Other&passwd=PORTABLE&pname=Alias&version=15", "1\n");
-    assert(user_count == 3 && !user_by_id(10));
+    post("name=Other&passwd=PORTABLE&pname=Alias&version=15", "9\n");
+    post_to("chgpswd.html", "name=ADAMS&passwd=PORTABLE&pswdnew=NEWPASS", "1\n");
+    post_to("deluser.html", "name=ADAMS&passwd=PORTABLE", "1\n");
+    assert(user_count == 3 && !user_by_id(10) && user_by_id(9) && !strcmp(user_by_id(9)->password, "PORTABLE"));
     snprintf(data_dir, sizeof data_dir, "%s", dir);
 
     uint8_t *saved = read_file(path, NULL);
     assert(saved && !memcmp(saved, original, sizeof original - 1));
+    free(saved);
+
+    /* Change password: 10 for a wrong password or account, 1 for a bad new one. */
+    post_to("chgpswd.html", "name=ADAMS&passwd=WRONGPASS&pswdnew=NEWPASS", "10\n");
+    post_to("chgpswd.html", "name=NOBODY&passwd=PORTABLE&pswdnew=NEWPASS", "10\n");
+    post_to("chgpswd.html", "name=ADAMS&passwd=PORTABLE&pswdnew=SHORT", "1\n");
+    post_to("chgpswd.html", "name=ADAMS&passwd=PORTABLE", "1\n");
+    post_to("chgpswd.html", "name=adams&passwd=PORTABLE&pswdnew=NEWPASS", "0\n");
+    authenticate(&c, "ADAMS", "NEWPASS", 9);
+
+    /* Delete: the account goes, its id stays taken, its names come free. */
+    user_by_id(8)->matches[0].scores[0][0].uploads = 1;
+    post_to("deluser.html", "name=ROOKIE&passwd=WRONGPASS", "10\n");
+    post_to("deluser.html", "name=ROOKIE&passwd=test%2Bpass&pswdnew=NEWPASS", "1\n");
+    user_t *rookie = user_by_id(8);
+    post_to("deluser.html", "name=ROOKIE&passwd=test%2Bpass", "0\n");
+    assert(!user_by_id(8) && !user_by_name("ROOKIE") && rookie->deleted && !rookie->matches[0].scores[0][0].uploads);
+    post_to("deluser.html", "name=ROOKIE&passwd=test%2Bpass", "10\n");
+    post("name=Rookie&passwd=PORTABLE&pname=Fox+Hound&version=15", "0\n");
+    assert(user_by_name("ROOKIE")->id == 10);
+    post_to("deluser.html", "name=ROOKIE&passwd=PORTABLE", "0\n");
+
+    saved = read_file(path, NULL);
+    assert(saved && !memcmp(saved, original, sizeof original - 1) && strstr((char *)saved, "\n8\n") &&
+           strstr((char *)saved, "\n10\n") && strstr((char *)saved, "9\tADAMS\tNEWPASS\tOCELOT\n"));
     free(saved);
     for (int i = 0; i < user_count; i++)
         free(users[i]);
     free(users);
     users = NULL, user_count = 0, next_id = 1;
     load_accounts();
-    assert(user_count == 3 && next_id == 10);
-    authenticate(&c, "ADAMS", "PORTABLE", 9);
+    assert(user_count == 2 && next_id == 11 && !user_by_id(8) && !user_by_name("ROOKIE"));
+    authenticate(&c, "ADAMS", "NEWPASS", 9);
     assert(!strcmp(c.user->player, "OCELOT"));
     close(fds[0]);
     close(fds[1]);

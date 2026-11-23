@@ -280,11 +280,25 @@ stays zero pending a verified way to count restored saves.
 
 Each server's operator chooses the terms, news, banner, FAQ and banned words.
 
-Account creation accepts protocol version `10` (PO) or `15` (PO+).
-The response is HTTP 200 with a decimal status and newline. Status 0 means
-the account was saved, 3 means the player name is taken, and 1 is a generic
-registration failure. Both modes share the account file. Deletion and
-password changes still require server administration.
+Account creation accepts protocol version `10` (PO) or `15` (PO+). Both
+modes share the account file. Each account page answers HTTP 200 with a
+decimal status and newline; 0 succeeds. The game turns the others into
+messages (ntmenu2 `0x3E46C`, the stage's status tables and the engine's
+message table `0x12B77C`, the same in PO 1.02 and PO+ 1.01):
+
+| Page | Status | Message |
+|---|---|---|
+| reguser | 1, 2, 3 | account ID, password, player name too short |
+| reguser | 10 | player name contains inappropriate language |
+| reguser | 11, 12 | account ID, player name already in use |
+| reguser | other | Failed to create account. |
+| deluser, chgpswd | 10 | the (current) password does not match the account ID |
+| deluser, chgpswd | other | Failed to delete account. / Failed to change password. |
+
+The server sends 9 for other registration failures and 1 for other deletion
+and password failures. A deleted account leaves its id alone on its line in
+`accounts.txt`, so the id is never given out again; its login and player
+names become free, and its statistics, lists and rankings disappear.
 
 Cyber-Survival authenticates the request's signed binary body and account
 token. Deployments persist in `cyber.bin`. A repeated upload of a pending

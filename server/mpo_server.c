@@ -13,8 +13,9 @@
  * game's own defaults.
  *
  * accounts.txt has one account per line: id, login name, password, player
- * name, separated by tabs. Passwords are stored as given: the login proof is
- * an HMAC keyed by the plain password.
+ * name, separated by tabs; a deleted account leaves its id alone on its line.
+ * Passwords are stored as given: the login proof is an HMAC keyed by the
+ * plain password.
  */
 #ifdef _WIN32
 #define _CRT_RAND_S
@@ -391,6 +392,7 @@ typedef struct {
     cyber_score cyber[2][CYBER_SCORE_BUCKETS];
     match_history matches[2];  /* ORIGINAL and + pools */
     uint32_t player_lists[PLAYER_LISTS][PLAYER_LIST_MAX];
+    int deleted;  /* by its owner; kept while connections may point at it */
 } user_t;
 
 /* Connections keep user pointers while the web server registers new users. */
@@ -420,10 +422,13 @@ static void load_accounts(void) {
         die(path);
     while (fgets(line, sizeof line, f)) {
         user_t u = {0};
-        if (sscanf(line, "%u\t%16[^\t\n]\t%64[^\t\n]\t%16[^\t\r\n]", &u.id, u.name, u.password,
-                   u.player) != 4)
-            continue;
-        remember_user(&u);
+        const int fields = sscanf(line, "%u\t%16[^\t\n]\t%64[^\t\n]\t%16[^\t\r\n]", &u.id, u.name,
+                                  u.password, u.player);
+        /* A line with only an id is a deleted account: its id stays taken. */
+        if (fields >= 1 && u.id >= next_id)
+            next_id = u.id + 1;
+        if (fields == 4)
+            remember_user(&u);
     }
     int failed = ferror(f);
     if (fclose(f) || failed)
@@ -432,7 +437,7 @@ static void load_accounts(void) {
 
 static user_t *user_by_name(const char *name) {
     for (int i = 0; i < user_count; i++)
-        if (!strcasecmp(users[i]->name, name))
+        if (!users[i]->deleted && !strcasecmp(users[i]->name, name))
             return users[i];
     return NULL;
 }
@@ -463,8 +468,16 @@ static FILE *open_private_part(const char *path, char *part, size_t capacity) {
 #endif
 }
 
-static int save_new_user(const user_t *user) {
-    char path[1200], part[1210];
+static int write_account(FILE *f, const user_t *user) {
+    if (user->deleted)
+        return fprintf(f, "%u\n", user->id) >= 0;
+    return fprintf(f, "%u\t%s\t%s\t%s\n", user->id, user->name, user->password, user->player) >= 0;
+}
+
+/* Rewrites accounts.txt with this account's line replaced, or appended for a
+ * new account. Every other line, comments included, is kept as it was. */
+static int save_account(const user_t *user) {
+    char path[1200], part[1210], line[1024];
     snprintf(path, sizeof path, "%s/accounts.txt", data_dir);
     FILE *previous = fopen(path, "rb");
     if (!previous && errno != ENOENT)
@@ -475,24 +488,26 @@ static int save_new_user(const user_t *user) {
             fclose(previous);
         return 0;
     }
-    int ok = 1;
-    /* ponytail: copy the small flat file per registration. Move accounts
-     * to a database if registration throughput or multiple writers matter. */
+    int ok = 1, found = 0;
+    char last = '\n';
+    /* ponytail: copy the small flat file per change. Move accounts to a
+     * database if registration throughput or multiple writers matter. */
     if (previous) {
-        char buffer[4096], last = '\n';
-        size_t n;
-        while (ok && (n = fread(buffer, 1, sizeof buffer, previous))) {
-            ok = fwrite(buffer, 1, n, f) == n;
-            last = buffer[n - 1];
+        while (ok && fgets(line, sizeof line, previous)) {
+            unsigned id;
+            if (!found && sscanf(line, "%u", &id) == 1 && id == user->id)
+                ok = found = write_account(f, user);
+            else
+                ok = fputs(line, f) >= 0, last = line[strlen(line) - 1];
         }
         if (ferror(previous))
             ok = 0;
         fclose(previous);
-        if (ok && last != '\n')
-            ok = fputc('\n', f) != EOF;
     }
-    if (ok)
-        ok = fprintf(f, "%u\t%s\t%s\t%s\n", user->id, user->name, user->password, user->player) >= 0;
+    if (ok && !found && last != '\n')
+        ok = fputc('\n', f) != EOF;
+    if (ok && !found)
+        ok = write_account(f, user);
     if (fclose(f))
         ok = 0;
     if (ok) {
@@ -507,26 +522,39 @@ static int save_new_user(const user_t *user) {
     return ok;
 }
 
-enum register_result {
-    REGISTER_OK,
-    REGISTER_INVALID,
-    REGISTER_LOGIN_TAKEN,
-    REGISTER_PLAYER_TAKEN,
-    REGISTER_STORAGE_ERROR,
+/* The game's replies to reguser.html, deluser.html and chgpswd.html: a
+ * decimal status (ntmenu2 +0x3E46C in PO+ US 1.01). The stage's tables
+ * (+0x76204, +0x762E0, +0x76388) turn it into a message id and the engine's
+ * range table (0x12B77C) into minifont.fcx text; PO 1.02 has the same
+ * tables. Statuses not listed here show "Failed to create account.",
+ * "Failed to delete account." or "Failed to change password.". */
+enum account_status {
+    ACCOUNT_OK = 0,
+    ACCOUNT_FAILED = 1,          /* delete and change password */
+    REGISTER_BAD_LOGIN = 1,      /* "Your account ID is too short." */
+    REGISTER_BAD_PASSWORD = 2,   /* "Your password is too short." */
+    REGISTER_BAD_PLAYER = 3,     /* "Your player name is too short." */
+    REGISTER_FAILED = 9,         /* "Failed to create account." */
+    ACCOUNT_WRONG_PASSWORD = 10, /* "...does not match the account ID." */
+    REGISTER_LOGIN_TAKEN = 11,
+    REGISTER_PLAYER_TAKEN = 12,
 };
 
-static enum register_result register_user(const char *login, const char *password, const char *nickname,
-                                          int from_game) {
-    if (!account_field(login, from_game ? 3 : 1, from_game ? 15 : 16) ||
-        !account_field(password, 6, from_game ? 15 : 64) ||
-        !account_field(nickname, from_game ? 3 : 1, from_game ? 15 : 16) ||
-        (from_game && !strcasecmp(login, nickname)))
-        return REGISTER_INVALID;
+static enum account_status register_user(const char *login, const char *password, const char *nickname,
+                                         int from_game) {
+    if (!account_field(login, from_game ? 3 : 1, from_game ? 15 : 16))
+        return REGISTER_BAD_LOGIN;
+    if (!account_field(password, 6, from_game ? 15 : 64))
+        return REGISTER_BAD_PASSWORD;
+    if (!account_field(nickname, from_game ? 3 : 1, from_game ? 15 : 16))
+        return REGISTER_BAD_PLAYER;
+    if (from_game && !strcasecmp(login, nickname))
+        return REGISTER_FAILED;
     if (user_by_name(login))
         return REGISTER_LOGIN_TAKEN;
     if (from_game)
         for (int i = 0; i < user_count; i++)
-            if (!strcasecmp(users[i]->player, nickname))
+            if (!users[i]->deleted && !strcasecmp(users[i]->player, nickname))
                 return REGISTER_PLAYER_TAKEN;
     /* The game's keyboard sends names in capitals. */
     user_t user = {.id = next_id};
@@ -535,18 +563,47 @@ static enum register_result register_user(const char *login, const char *passwor
     for (size_t i = 0; nickname[i]; i++)
         user.player[i] = (char)toupper((unsigned char)nickname[i]);
     strcpy(user.password, password);
-    if (!next_id || !save_new_user(&user))
-        return REGISTER_STORAGE_ERROR;
+    if (!next_id || !save_account(&user)) {
+        fputs("cannot save accounts.txt\n", stderr);
+        return REGISTER_FAILED;
+    }
     remember_user(&user);
     printf("added %s\n", user.name);
-    return REGISTER_OK;
+    return ACCOUNT_OK;
 }
 
 static user_t *user_by_id(uint32_t id) {
     for (int i = 0; i < user_count; i++)
-        if (users[i]->id == id)
+        if (!users[i]->deleted && users[i]->id == id)
             return users[i];
     return NULL;
+}
+
+/* Deletes the account, or with a new password changes it. A deleted account
+ * keeps its id in accounts.txt, so it is never given out again; its other
+ * records are left behind and ignored. */
+static enum account_status change_account(const char *login, const char *password, const char *new_password) {
+    user_t *user = user_by_name(login);
+    if (!user || strcmp(user->password, password))
+        return ACCOUNT_WRONG_PASSWORD;
+    if (new_password && !account_field(new_password, 6, 15))
+        return ACCOUNT_FAILED;
+    user_t before = *user;
+    if (new_password) {
+        strcpy(user->password, new_password);
+    } else {
+        user->deleted = 1;
+        memset(user->cyber, 0, sizeof user->cyber);
+        memset(user->matches, 0, sizeof user->matches);
+        memset(user->player_lists, 0, sizeof user->player_lists);
+    }
+    if (!save_account(user)) {
+        *user = before;
+        fputs("cannot save accounts.txt\n", stderr);
+        return ACCOUNT_FAILED;
+    }
+    printf("%s %s\n", new_password ? "new password for" : "deleted", user->name);
+    return ACCOUNT_OK;
 }
 
 static int replace_file(const char *temporary, const char *path) {
@@ -1744,10 +1801,13 @@ static size_t url_unescape(char *s) {
     return (size_t)(out - s);
 }
 
-static void registration_request(client_t *c, char *form, size_t length) {
-    static const char *const keys[] = {"name", "passwd", "pname", "version"};
+/* reguser.html, deluser.html and chgpswd.html: the form's fields in, a
+ * decimal status out (enum account_status). */
+static void account_request(client_t *c, const char *page, char *form, size_t length) {
+    static const char *const keys[] = {"name", "passwd", "pname", "version", "pswdnew"};
     char *values[sizeof keys / sizeof *keys] = {0};
-    const char *status = "1\n";
+    const int registering = !strcmp(page, "reguser.html"), deleting = !strcmp(page, "deluser.html");
+    enum account_status result = registering ? REGISTER_FAILED : ACCOUNT_FAILED;
     if (length > 256 || strlen(form) != length)
         goto reply;
     while (form) {
@@ -1769,19 +1829,16 @@ static void registration_request(client_t *c, char *form, size_t length) {
         values[i] = value;
         form = next;
     }
-    if (values[0] && values[1] && values[2] && values[3] &&
-        (!strcmp(values[3], "10") || !strcmp(values[3], "15"))) {
-        /* PO+ US 1.01 ntmenu2 +0x3E4FC parses decimal, and +0x19C48
-         * maps status 1 to registration failure and 3 to player name taken. */
-        enum register_result result = register_user(values[0], values[1], values[2], 1);
-        if (result == REGISTER_OK)
-            status = "0\n";
-        if (result == REGISTER_PLAYER_TAKEN)
-            status = "3\n";
-        if (result == REGISTER_STORAGE_ERROR)
-            fputs("web registration: cannot save accounts.txt\n", stderr);
-    }
-reply:
+    if (!values[0] || !values[1])
+        goto reply;
+    if (registering && values[2] && values[3] && !values[4] &&
+        (!strcmp(values[3], "10") || !strcmp(values[3], "15")))
+        result = register_user(values[0], values[1], values[2], 1);
+    else if (!registering && !values[2] && !values[3] && (values[4] == NULL) == deleting)
+        result = change_account(values[0], values[1], values[4]);
+reply:;
+    char status[16];
+    snprintf(status, sizeof status, "%d\n", (int)result);
     web_reply(c, "200 OK", status, strlen(status), "text/plain");
 }
 
@@ -3133,8 +3190,8 @@ static int web_input(client_t *c) {
     if (!strcmp(method, "POST")) {
         const mpo_release release = web_release(query);
         request[body_at + body_length] = 0;
-        if (!strcmp(name, "reguser.html")) {
-            registration_request(c, request + body_at, body_length);
+        if (!strcmp(name, "reguser.html") || !strcmp(name, "deluser.html") || !strcmp(name, "chgpswd.html")) {
+            account_request(c, name, request + body_at, body_length);
         } else if (!strcmp(name, "mg3getrank.html") || !strcmp(name, "mg3getrank15.html")) {
             match_rankings(c, !strcmp(name, "mg3getrank15.html"), request + body_at, (uint32_t)time(NULL));
         } else if (!cyber_request(c, path, name, request + body_at, release) &&
@@ -3269,13 +3326,15 @@ int main(int argc, char **argv) {
     trades_load();
     if (positionals) {
         switch (register_user(positional[1], positional[2], positional[3], 0)) {
-        case REGISTER_OK: return 0;
-        case REGISTER_INVALID:
+        case ACCOUNT_OK: return 0;
+        case REGISTER_BAD_LOGIN:
+        case REGISTER_BAD_PASSWORD:
+        case REGISTER_BAD_PLAYER:
             fputs("names are 1 to 16 characters, passwords 6 to 64, without leading spaces or control characters\n",
                   stderr);
             break;
         case REGISTER_LOGIN_TAKEN: fprintf(stderr, "exists %s\n", positional[1]); break;
-        default: fputs("cannot save accounts.txt\n", stderr); break;
+        default: break;  /* reported by register_user */
         }
         return 1;
     }
