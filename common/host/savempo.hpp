@@ -14,6 +14,7 @@
 
 #include "profile.hpp"
 #include "psprecomp/runtime.hpp"
+#include "settings/settings.hpp"
 
 #include <cstdint>
 #include <string>
@@ -25,9 +26,11 @@ inline constexpr std::string_view kSaveMpoServer = "mpo.savemgo.com";
 inline constexpr std::string_view kSaveMpoStun = "stun.mgo2pc.com";
 
 // The server chosen with <PREFIX>_ONLINE_SERVER, as host[:port], or empty.
-inline std::string online_server() {
-    const char *server = portablekit::env("ONLINE_SERVER");
-    return server != nullptr ? server : "";
+inline const std::string &online_server() {
+    // Initialized on the game thread before any DNS or HTTP work starts.
+    // An in-flight HTTP redirect must keep using the same configuration.
+    static const std::string server = portablekit::settings::current().online_server;
+    return server;
 }
 
 inline std::string savempo_host(std::string_view host) {
@@ -50,8 +53,15 @@ inline std::string savempo_url(std::string_view url) {
     std::string path(slash == std::string_view::npos ? std::string_view{} : url.substr(slash));
     std::string target = savempo_host(host);
     if (target == kSaveMpoServer && path.find("policy") != std::string::npos) path += "_savempo";
-    if (const std::string server = online_server(); !server.empty() && target == server.substr(0, server.find(':')))
+    if (const std::string server = online_server(); !server.empty() && target == server.substr(0, server.find(':'))) {
         target = server;
+        const auto endpoint = std::string_view(path).substr(0, path.find('?'));
+        if (endpoint.ends_with("/trd_up.html") || endpoint.ends_with("/trd_dl.html") ||
+            endpoint.ends_with("/cyb_up.html") || endpoint.ends_with("/cyb_dl.html")) {
+            path += path.find('?') == std::string::npos ? "?disc=" : "&disc=";
+            path += portablekit::game().disc_id;
+        }
+    }
     return "http://" + target + path;
 }
 
@@ -86,6 +96,7 @@ inline void savempo_append_u32(psprecomp::CorpusRuntime &rt, psprecomp::Allegrex
 }
 
 inline void install_savempo_mark(psprecomp::Runtime &runtime, SaveMpoMark mark) {
+    (void)online_server();
     savempo_mark = mark;
     runtime.register_function(mark.append_u32, &savempo_append_u32, "savempo_append_u32");
 }

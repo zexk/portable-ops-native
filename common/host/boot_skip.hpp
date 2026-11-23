@@ -53,6 +53,7 @@ struct Addresses {
     std::uint32_t title;           // the procedure that creates the title actor
     // title.prx: the logo actor's update and two of its state functions.
     std::uint32_t logo_update, logo_first, logo_done;
+    std::uint32_t game_sharing{}, free_vs{};  // title menu actions on PO
 };
 inline Addresses at{};
 constexpr std::array<std::uint32_t, 4> kLogoUpdateShape{0x27bdfff0u, 0xafb00000u, 0xafbf0004u, 0x8c820058u};
@@ -92,6 +93,8 @@ inline void load() {
 inline void call_procedure(psprecomp::CorpusRuntime &runtime, psprecomp::AllegrexContext &ctx) {
     // <prefix>_TRACE_PROCEDURES: every script procedure called, by stage.
     static const bool trace = portablekit::hle_extension::env("TRACE_PROCEDURES") != nullptr;
+    if (at.game_sharing && presence::state.stage == "title" && ctx.gpr[4] == at.game_sharing)
+        ctx.set_gpr(4, at.free_vs);
     if (trace) std::cout << "[proc] " << presence::state.stage << ' ' << std::dec << ctx.gpr[4] << std::endl;
     if ((logos || movie) && presence::state.stage == "title") {
         auto &memory = static_cast<psprecomp::Runtime &>(runtime).memory();

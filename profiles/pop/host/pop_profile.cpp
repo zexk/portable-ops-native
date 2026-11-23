@@ -13,16 +13,18 @@
 #include "boot_skip.hpp"
 #include "camera.hpp"
 #include "detail_distance.hpp"
+#include "difficulty.hpp"
 #include "interpolation.hpp"
-#if defined(MGS_REGION_JP)
-#include "eamusement.hpp"
-#endif
+#include "match_soldiers.hpp"
 #include "presence.hpp"
 #include "quick_equip.hpp"
+#include "recruitment.hpp"
+#include "roster_import.hpp"
 #include "profile.hpp"
 #include "savempo.hpp"
 #include "settings_defaults.hpp"
 #include "sound_levels.hpp"
+#include "voice_language.hpp"
 #include "umd_key_table.hpp"
 #include "widescreen.hpp"
 
@@ -67,7 +69,7 @@ struct Release {
 };
 
 #if defined(MGS_REGION_EU)
-// Five languages on the disc; English until the console's language is a setting.
+// Five text languages on the disc, with English as the default.
 constexpr Release kRelease{"ULES01003", "ULES-01003", "the European release (version 1.00)",
                            "c4790bf9e3420eb885a64fcedf2ef682b891d70c434092ecb5f1c62a4c86c61b",
                            "8291454649b98b5b51fcd28352dbba42b9ce8722d21a01e84e9a2464cce7ecd3",
@@ -139,6 +141,19 @@ constexpr mgs::quick_equip::Addresses kQuickEquip{
 
 constexpr mgs::SaveMpoMark kSaveMpoMark{kBase + kRelease.append_u32, kBase + kRelease.join_return};
 
+// Live and snapshot link-bank pointers are the first two engine globals.
+// All/one/restore targets come from the stage-change and snapshot commands.
+#if defined(MGS_REGION_EU)
+constexpr mgs::difficulty::Addresses kDifficulty{kBase + kRelease.globals, kBase + kRelease.globals + 4u,
+    kBase + 0x46F34u, kBase + 0x47934u, kBase + 0x470A4u, true, true};
+#elif defined(MGS_REGION_JP)
+constexpr mgs::difficulty::Addresses kDifficulty{kBase + kRelease.globals, kBase + kRelease.globals + 4u,
+    kBase + 0x46380u, kBase + 0x46D80u, kBase + 0x464F0u, true, true};
+#else
+constexpr mgs::difficulty::Addresses kDifficulty{kBase + kRelease.globals, kBase + kRelease.globals + 4u,
+    kBase + 0x463E8u, kBase + 0x46DE8u, kBase + 0x46558u, true, true};
+#endif
+
 // Where sound2 loads in each release, and its three master levels
 // (sound_levels.hpp). The voices, the catalogue pointer and the bank count
 // sit at the same distances from the masters in all three; the code is at
@@ -170,10 +185,12 @@ constexpr mgs::sound_levels::Config kSoundLevels{kSound2 + kSound2Data + 0x1DCu,
 void module_code_ready(psprecomp::Runtime &runtime, std::string_view name, std::uint32_t base,
                        std::span<const std::uint8_t> code) {
     if (name != "mgp_stage") return;
+    mgs::match_soldiers::module_ready(runtime, name, base, code);
 #if !defined(MGS_REGION_EU) && !defined(MGS_REGION_JP)
     mgs::detail_distance::shadow_in_module(runtime, code);
 #endif
     mgs::boot_skip::module_ready(runtime, name, base, code);
+    mgs::difficulty::module_ready(runtime, name);
     mgs::install_camera_in_module(runtime, base, code, mgs::kPopPlayerInputShape, kBase + kRelease.action_flags,
                                   kBase + kRelease.pad, kBase + kRelease.globals,
                                   kBase + kRelease.set_action);
@@ -186,11 +203,16 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_savempo_mark(runtime, kSaveMpoMark);
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
+    mgs::difficulty::install(runtime, kDifficulty);
     mgs::discord::install("1572696625606823976");
     mgs::quick_equip::install(runtime, kQuickEquip);
     mgs::world_bridge::install(runtime, kQuickEquip.player, kQuickEquip.settings);
+    mgs::voice_language::install(runtime);
+    mgs::roster_import::install_donor(kPortableOpsSaveFolders[0].game_name);
 #if defined(MGS_REGION_JP)
-    mgs::eamusement::install();
+    mgs::recruitment::install(&mgs::recruitment::kArcade);
+#else
+    mgs::recruitment::install();
 #endif
     // Shadow constants are discovered separately in each US stage module.
     mgs::detail_distance::install(runtime, kBase + kRelease.register_lod, kBase + kRelease.lod_table, 0u);
@@ -225,45 +247,57 @@ const GameProfile &game() {
         // Relocatable; the image with BSS ends at 0x29A180 at most (EU), well
         // inside the 32 MiB of a PSP-1000 at the usual user base.
         .load_base = psprecomp::kDefaultPspUserLoadBase,
-        .guest_ram_bytes = 32u * 1024u * 1024u,
+        .guest_ram_bytes = mgs::voice_language::kGuestRam + mgs::voice_language::kBankRam,
         .boot_path = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN",
         // Stage code arrives as modules (PSP_GAME/USRDIR/stage), not overlay slots.
         .overlay_slots = {},
 
         .save_game_name = kRelease.disc_id,
         .save_folders = kSaveFolders,
+        .save_archive = []() {
+            static constexpr SaveArchive reports{101, 100, "Battle report", "Save new report"};
+            return &reports;
+        }(),
         .other_game_saves = kPortableOpsSaves,
 
         .adhoc_product_code = kRelease.disc_id,
         .infrastructure_host = &mgs::savempo_host,
         .infrastructure_url = &mgs::savempo_url,
+        .default_infrastructure_server = "SaveMPO",
         .settings_defaults = &mgs::settings_defaults,
 
         .register_extra_hle = +[](HleRegistrar &hle) { mgs::sound_levels::install(hle, kSoundLevels); },
         .patch_loaded_image = &patch_image,
         .module_code_ready = &module_code_ready,
+        .before_module_export = &mgs::voice_language::bind,
+        .read_movie_audio = &mgs::voice_language::movie_audio,
+        .movie_audio_sync = &mgs::voice_language::movie_audio_sync,
         .draw_game_settings =
             +[] {
                 mgs::boot_skip::draw();
                 mgs::analog_stalk::draw();
                 mgs::quick_equip::draw();
+                mgs::difficulty::draw();
                 mgs::discord::draw();
-#if defined(MGS_REGION_JP)
-                mgs::eamusement::draw();
-#endif
+                mgs::recruitment::draw();
+                mgs::roster_import::draw();
             },
         .reset_game_settings =
             +[] {
                 mgs::boot_skip::reset();
                 mgs::analog_stalk::reset();
                 mgs::quick_equip::reset();
+                mgs::difficulty::reset();
                 mgs::discord::reset();
-#if defined(MGS_REGION_JP)
-                mgs::eamusement::reset();
-#endif
+                mgs::recruitment::reset();
+                mgs::voice_language::reset();
+                if (!mgs::roster_import::selected.empty()) mgs::roster_import::select({});
             },
         .draw_audio_settings = &mgs::sound_levels::draw,
         .reset_audio_settings = &mgs::sound_levels::reset,
+        .game_settings_screen = +[](bool back) {
+            return mgs::roster_import::screen(back) || mgs::voice_language::screen(back);
+        },
         .camera = &mgs::kCameraDriver,
         .view_aspect_frame = &mgs::view_aspect_frame,
         .adjustable_fov = true,
@@ -275,6 +309,11 @@ const GameProfile &game() {
         // report circle and keep the menu, the system dialogs and the default
         // face button in step with it.
         .confirm_button = 0u,
+#if defined(MGS_REGION_EU)
+        .selectable_text_language = true,
+#endif
+        .disc_voice_language = kRelease.system_language == 0u ? "Japanese" : "English",
+        .draw_voice_language = &mgs::voice_language::draw,
     };
     return profile;
 }

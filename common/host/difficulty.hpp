@@ -1,10 +1,10 @@
 #pragma once
 
 // Game > Difficulty: play at the game's own Easy, Normal or Extreme whatever
-// the save was started on, without changing the save (PO ULUS-10202 1.02,
-// and through po_release.hpp the EU and JP releases; PO+ is not wired).
+// the save was started on, without changing the save.
 //
-// The difficulty is link variable 0x48, a word on MGS3's scale: the title's
+// The difficulty is link variable 0x48 in PO and 0x50 in PO+, a word on
+// MGS3's scale: the title's
 // new game sets 20, 30 or 50 (Easy, Normal, Extreme; MGS3's Hard, 40, is
 // never set). The engine never reads it; stage scripts and stage code do:
 // soldiers' sight, hearing and life options, the damage they take, and more
@@ -43,8 +43,10 @@ struct Addresses {
     std::uint32_t snapshot_one;  // live to snapshot, one variable
     std::uint32_t restore;       // snapshot to live
     bool snapshot_is_pointer = false;  // `snapshot` holds its address (PO EU)
+    bool plus = false;
+
+    constexpr std::uint32_t offset() const { return plus ? 0x50u : 0x48u; }
 };
-constexpr std::uint32_t kDifficulty = 0x48u;
 
 struct Level {
     const char *name, *key;
@@ -87,13 +89,18 @@ inline void save() {
 // Writes the override, keeping the save's value aside: anything else found
 // in the live bank is the game's own (a new game, a load, a retry).
 inline void apply(psprecomp::GuestMemory &memory) {
+    if (at.link == 0u) return;
     const std::uint32_t bank = memory.load32(at.link);
-    if (!memory.contains(bank + kDifficulty, 4u)) return;
-    const std::uint32_t where = bank + kDifficulty, value = kLevels[level].value;
+    const std::uint32_t where = bank + at.offset(), value = kLevels[level].value;
+    if (!memory.contains(where, 4u)) return;
     // A game starts at the title; the stages before it hold the engine's default.
     static bool titled = false;
-    if (presence::state.stage == "title") titled = true;
-    if (value == 0u || !titled || presence::state.stage == "title") {
+    const std::string_view stage = presence::state.stage;
+    if (stage == "title") titled = true;
+    // PO+ briefing remembers the selected difficulty when it starts a mode.
+    // Leave this selection alone and override the value in offline missions.
+    const bool mission = !at.plus || stage.starts_with("trneko") || stage.starts_with("bossrush");
+    if (value == 0u || !titled || stage == "title" || !mission) {
         if (active && memory.load32(where) == written) memory.store32(where, real);
         active = false;
         return;
@@ -114,10 +121,12 @@ inline void apply(psprecomp::GuestMemory &memory) {
 }
 
 inline void keep_snapshot(psprecomp::Runtime &runtime, std::uint32_t) {
+    if (!active) return;
     auto &memory = runtime.memory();
     const std::uint32_t snapshot = at.snapshot_is_pointer ? memory.load32(at.snapshot) : at.snapshot;
-    if (active && memory.contains(snapshot + kDifficulty, 4u) && memory.load32(snapshot + kDifficulty) == written)
-        memory.store32(snapshot + kDifficulty, real);
+    const std::uint32_t where = snapshot + at.offset();
+    if (memory.contains(where, 4u) && memory.load32(where) == written)
+        memory.store32(where, real);
 }
 
 inline void wrap_snapshot_all(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
@@ -159,9 +168,10 @@ inline void draw() {
     if (const int delta = choice_row(
             "Difficulty", kLevels[level].name,
             {at.link == 0u, at.link == 0u ? "Unavailable" : "",
-             "Plays at the game's own Easy, Normal or Extreme whatever the save was started on: soldiers' sight, "
-             "hearing and toughness follow it. The save keeps its own difficulty. Applies when the next area "
-             "loads."})) {
+             at.plus ? "Applies Easy, Normal or Extreme when the next offline mission loads. The save keeps its "
+                       "own difficulty." :
+                       "Applies Easy, Normal or Extreme when the next area loads, changing soldiers' sight, "
+                       "hearing and toughness. The save keeps its own difficulty."})) {
         level = (level + delta + 4) % 4;
         save();
     }

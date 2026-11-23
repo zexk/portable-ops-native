@@ -42,7 +42,8 @@ portablekit_add_game(${target}
     ${engine_options}
     PROFILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${MGS_EDITION}"
     TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/templates"
-    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp")
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/common/host/voice_banks.cpp")
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/common/host")
 if(MGS_EDITION MATCHES "-(eu|jp)$")
     string(TOUPPER "${CMAKE_MATCH_1}" region)

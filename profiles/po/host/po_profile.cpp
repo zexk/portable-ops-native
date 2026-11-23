@@ -20,11 +20,14 @@
 #include "po_release.hpp"
 #include "interpolation.hpp"
 #include "presence.hpp"
+#include "match_soldiers.hpp"
 #include "profile.hpp"
 #include "quick_equip.hpp"
+#include "recruitment.hpp"
 #include "savempo.hpp"
 #include "settings_defaults.hpp"
 #include "sound_levels.hpp"
+#include "voice_language.hpp"
 #include "trace_models.hpp"
 #include "umd_key_table.hpp"
 #include "widescreen.hpp"
@@ -52,30 +55,31 @@ struct Release {
     // title.prx's code).
     std::uint32_t title_procedure, returned;
     std::uint32_t logo_update, logo_first, logo_done;
+    std::uint32_t game_sharing, free_vs;
 };
 
 #if defined(MGS_REGION_EU)
-// Five languages on the disc; English until the console's language is a setting.
+// Five text languages on the disc, with English as the default.
 // The image with BSS ends at 0x301B40.
 constexpr Release kRelease{"ULES00645", "ULES-00645", "the European release (version 1.01)",
                            "eda23c8ebab149101f2651ac85fd5db588a48db7bf3c8e97018b231c97bd4c49",
                            "3924fb4dbd021f5a15aa8b50af7256c7b6424279db6cec68f82a403b4850b4f4",
                            {"ULES00645001", "ULES00645002", "ULES00645003"}, 1u,
-                           235u, 0x178u, 0x30618u, 0x30538u, 0x3039Cu};
+                           235u, 0x178u, 0x30618u, 0x30538u, 0x3039Cu, 255u, 253u};
 #elif defined(MGS_REGION_JP)
 // Japanese console, Japanese. The image with BSS ends at 0x2F7880.
 constexpr Release kRelease{"ULJM05193", "ULJM-05193", "the Japanese release (version 1.02)",
                            "15613b39d37ebd082c1c5e6cd31b49ca3d9a77c51c2bffdb9abdcffe18a5dced",
                            "195b9cf9fd8b102ca22c2a32b9a5d5462544f1643b5484c9fb1b1f65e9c6a8d2",
                            {"ULJM05193001", "ULJM05193002", "ULJM05193003"}, 0u,
-                           232u, 0x120u, 0x2F050u, 0x2EF70u, 0x2EDD4u};
+                           232u, 0x120u, 0x2F050u, 0x2EF70u, 0x2EDD4u, 250u, 248u};
 #else
 // North American console, English. The image with BSS ends at 0x2F77C0.
 constexpr Release kRelease{"ULUS10202", "ULUS-10202", "the North American release (version 1.02)",
                            "b64edfa3022f97c184f9d776120a6257bb3041f1f03c00465e1062d41f455957",
                            "ca700ea516a98949763410da537a75a08f9723718fab302bcd7ef1e6185cadf8",
                            {"ULUS10202001", "ULUS10202002", "ULUS10202003"}, 1u,
-                           232u, 0x120u, 0x2F058u, 0x2EF78u, 0x2EDDCu};
+                           232u, 0x120u, 0x2F058u, 0x2EF78u, 0x2EDDCu, 250u, 248u};
 #endif
 
 constexpr SaveFolder kSaveFolders[] = {
@@ -160,9 +164,16 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::quick_equip::install(runtime, kQuickEquip);
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::other_saves::install();
+    mgs::voice_language::install(runtime);
+#if defined(MGS_REGION_JP)
+    mgs::recruitment::install(&mgs::recruitment::kRetail);
+#else
+    mgs::recruitment::install();
+#endif
     mgs::boot_skip::install(runtime, {po::at(0x3DF48u), po::at(0x220CD8u), po::kBanksBehindPointers,
                                       kRelease.returned, kRelease.title_procedure, kRelease.logo_update,
-                                      kRelease.logo_first, kRelease.logo_done});
+                                      kRelease.logo_first, kRelease.logo_done,
+                                      kRelease.game_sharing, kRelease.free_vs});
 }
 
 } // namespace
@@ -190,17 +201,22 @@ const GameProfile &game() {
         // Relocatable; the image with BSS ends at 0x301B40 at most (EU), well
         // inside the 32 MiB of a PSP-1000 at the usual user base.
         .load_base = psprecomp::kDefaultPspUserLoadBase,
-        .guest_ram_bytes = 32u * 1024u * 1024u,
+        .guest_ram_bytes = mgs::voice_language::kGuestRam + mgs::voice_language::kBankRam,
         .boot_path = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN",
         // Stage code arrives as modules (PSP_GAME/USRDIR/stage), not overlay slots.
         .overlay_slots = {},
 
         .save_game_name = kRelease.disc_id,
         .save_folders = kSaveFolders,
+        .save_archive = []() {
+            static constexpr SaveArchive reports{101, 100, "Battle report", "Save new report"};
+            return &reports;
+        }(),
 
         .adhoc_product_code = kRelease.disc_id,
         .infrastructure_host = &mgs::savempo_host,
         .infrastructure_url = &mgs::savempo_url,
+        .default_infrastructure_server = "SaveMPO",
         .settings_defaults = &mgs::settings_defaults,
 
         .register_extra_hle =
@@ -216,7 +232,10 @@ const GameProfile &game() {
                 mgs::crouchwalking::module_ready(runtime, name, base);
                 mgs::boot_skip::module_ready(runtime, name, base, code);
                 mgs::difficulty::module_ready(runtime, name);
+                mgs::match_soldiers::module_ready(runtime, name, base, code);
             },
+        .before_module_export = &mgs::voice_language::bind,
+        .read_movie = &mgs::voice_language::movie,
         .draw_game_settings =
             +[] {
                 mgs::boot_skip::draw();
@@ -224,6 +243,7 @@ const GameProfile &game() {
                 mgs::quick_equip::draw();
                 mgs::difficulty::draw();
                 mgs::other_saves::draw();
+                mgs::recruitment::draw();
                 mgs::discord::draw();
                 mgs::fulton_settings::draw();
             },
@@ -234,12 +254,16 @@ const GameProfile &game() {
                 mgs::quick_equip::reset();
                 mgs::difficulty::reset();
                 mgs::other_saves::reset();
+                mgs::recruitment::reset();
+                mgs::voice_language::reset();
                 mgs::discord::reset();
                 mgs::fulton_settings::reset();
             },
         .draw_audio_settings = &mgs::sound_levels::draw,
         .reset_audio_settings = &mgs::sound_levels::reset,
-        .game_settings_screen = &mgs::fulton_settings::screen,
+        .game_settings_screen = +[](bool back) {
+            return mgs::voice_language::screen(back) || mgs::fulton_settings::screen(back);
+        },
         .camera = &mgs::kCameraDriver,
         .view_aspect_frame = &mgs::view_aspect_frame,
         .adjustable_fov = true,
@@ -251,6 +275,11 @@ const GameProfile &game() {
         // button in step with it.
         .system_language = kRelease.system_language,
         .confirm_button = 0u,
+#if defined(MGS_REGION_EU)
+        .selectable_text_language = true,
+#endif
+        .disc_voice_language = kRelease.system_language == 0u ? "Japanese" : "English",
+        .draw_voice_language = &mgs::voice_language::draw,
     };
     return profile;
 }
