@@ -65,10 +65,20 @@ slot without the item wheel.
 Holding a direction, L drops the slot's item and R sends it to base with a
 soldier who can deliver. The D-pad no longer turns the camera.
 
-**Game > Difficulty** (PO, the save's own by default) plays at the game's own
-Easy, Normal or Extreme whatever the save was started on; Extreme no longer
-needs a clear. Saves keep their own difficulty. It applies from the next
-area loaded and is not yet checked in a mission.
+**Game > Difficulty** (the save's own by default) plays at the game's own
+Easy, Normal or Extreme whatever the save was started on. Saves keep their
+own difficulty. It applies from the next area loaded in PO, or the next
+offline mission in PO+.
+
+In PO+, **Game > Choose PO save for import** selects a Portable Ops save
+folder from any supported region. Choose the folder containing
+`PARAM.SFO` and `00000000.000`, then start a new game and accept the game's
+unit import. The original save stays in place. **Clear PO import source**
+returns to automatic discovery of same-region saves.
+
+The Cyber-Survival battle report picker lists saved reports newest first,
+with dates. **Save new report** uses the next free slot. PortableKit's
+Saves menu includes archived reports in imports, exports and backups.
 
 **Game > Other games' saves** (PO, all off) stands in for the saves of Metal
 Gear Ac!d, Ac!d 2, the Digital Graphic Novel and a Portable Ops save named
@@ -77,13 +87,36 @@ memory stick (Teliko, Venus, Zero and Gako) when a cleared game is loaded;
 with a toggle on, the title finds that save. The ending's own clear save does
 not count: load a save made after it.
 
-**Game > e-AMUSEMENT access points** (PO+ JP, off by default) lets ACCESS
-POINT SCAN find the Konami e-AMUSEMENT arcade networks the Japanese release
-rewards with special soldiers, a different one each scan.
+**Game > Recruitment > Virtual access points** (both games, off by default)
+adds a new access point to each scan. Use it on Ethernet or when no nearby
+Wi-Fi is available. Recruit through **Access Point Scan** in PO or **AP Scout**
+in PO+. The game still rolls recruits and checks their conditions.
+
+**Game > Recruitment > e-AMUSEMENT access points** (PO+ JP, off by default)
+cycles through the six Konami arcade networks in AP Scout. **Retail
+promotion access points** (PO JP, off by default) cycles through eight
+store promotion networks in Access Point Scan. Either promotion takes the
+place of the ordinary virtual access point when enabled.
+
+**Network > GPS receiver > Location** accepts latitude and longitude in
+decimal degrees, for example `35.68, 139.69`. Enter a location to use the
+virtual receiver in **GPS Scan**. An empty location leaves it unplugged.
+
+**Game > Language** selects English, French, German, Italian or Spanish
+text in the European editions. Japanese text uses the Japanese edition.
+**Choose voice disc…** accepts another region's ISO of the same game.
+The menu also finds a compatible disc installed by another regional
+build. With a voice disc available, choose which **Voices** to use and
+restart. This covers compatible gameplay banks in both games, Portable
+Ops' prerendered story movies, and Portable Ops+ opening narration. The
+narration keeps the selected text language. The US and Japanese editions
+of Portable Ops+ can also swap trailer audio. Timed in-engine cutscenes
+in Portable Ops follow the installed edition.
 
 **Game > Discord status** (both games, off by default) shows the area or screen you
 are in, and the time since launch, on your Discord profile. It talks only to
-the Discord app running on the same computer.
+the Discord app running on the same computer. It reconnects if you restart
+Discord while the game stays open.
 
 **Audio > Mix** has levels for music, effects and voices, all at 100% by
 default; PO adds one for cutscenes. They scale the game's own mix, under

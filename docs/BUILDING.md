@@ -39,6 +39,11 @@ PO EU and JP load the engine's modules and stages where PO NA does (JP) or
 higher (EU: sound2 at `0x08B1A100`, stages at `0x08B7D000`), seen in headless
 boots on 2026-11-19; `stage-images.py` knows each edition's base.
 
+**Game > Language** selects a voice disc and, in European editions, the
+text language the game uses at startup. Restart after changing either.
+The North American and Japanese editions use their own
+disc's text.
+
 ### Experimental shared engine
 
 The default build compiles the EBOOT into direct-call units. To compare it
@@ -128,8 +133,12 @@ folder:
 
 ```sh
 python3 scripts/stage-images.py pop /path/to/pop.iso out/stages-pop-online 0x08B9CC00 \
-    ntmenu2 n01 n01kai ... n25 editmsg browser apscan gpstest
+    ntmenu2 n01 n01kai ... n25 editmsg browser apscan gpstest trade cyberval2
 ```
+
+PO+ NA 1.01 loads `trade` and `cyberval2` at `0x08B9CC00` when their
+online layouts are resident. Build both the startup and linked images at
+that base. The offline sweep loads these stages at their lower address.
 
 PO US 1.02 loads `ntmenu2` and `n01` at `0x08BFA200` when hosting an
 ORIGINAL room. Generate the startup and linked images for that path:
@@ -241,6 +250,11 @@ Useful environment variables, with prefix `MGSPO_` or `MGSPOP_`:
 
 ## Private server
 
+In PortableKit, open **Network > Dedicated server** and enter your online
+server under **Custom server**. Use `host:port` when its HTTP port differs
+from 80. Clear the field to use SaveMPO. Restart the game to apply changes.
+The **Ad hoc server** field is for wireless play and hosted sessions.
+
 `mpo-server` builds with the game and is packaged with PO+. It can also be built
 on its own:
 
@@ -248,17 +262,17 @@ on its own:
 cc -O2 -o mpo-server server/mpo_server.c
 ```
 
-Add `-lws2_32` on Windows. Create an account and start it:
+Add `-lws2_32` on Windows. Start the server and point the game at it:
 
 ```sh
-out/pop/bin/mpo-server --data out/server-data adduser NAME PASSWORD PLAYER_NAME
 out/pop/bin/mpo-server --data out/server-data --web-port 8080 \
     --game ~/.local/share/PortableOpsPlusNative/ULUS10290/EBOOT.ELF
 MGSPOP_ONLINE_SERVER=127.0.0.1:8080 out/pop/bin/PortableOpsPlusNative
 ```
 
-The game sends names in capitals and wants passwords of at least 6 characters:
-`adduser` stores both names in capitals, refuses shorter passwords, and login
-matches names regardless of case. `--game` supplies the defaults file required
-by the client. See `mpo-server --help`
+Select **Create Account** in the game's online menu. You can also run
+`mpo-server --data out/server-data adduser NAME PASSWORD PLAYER_NAME`
+while the server is stopped. Both paths capitalize names. Login matches
+account names regardless of case. `--game` supplies the defaults file
+required by the client. See `mpo-server --help`
 for server options and [PROTOCOL.md](../server/PROTOCOL.md) for the protocol.

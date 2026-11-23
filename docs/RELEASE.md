@@ -15,6 +15,8 @@ shared function templates.
 Linux x86-64 and Windows x64. macOS, Android, ARM and Steam Deck
 certification are out of scope. Multiplayer is labelled experimental.
 
+All open feature and verification work targets RC3. Android is deferred.
+
 ## Building a candidate
 
 1. Commit everything in the port and in PortableKit; a candidate is built
@@ -42,6 +44,12 @@ certification are out of scope. Multiplayer is labelled experimental.
    PO US (`ULUS-10202` 1.02) also hosted `n01` on Linux with the
    interpreter off after building the online `ntmenu2` and `n01`
    overlays at `0x08BFA200`.
+
+   PO+ US 1.01 reached Online Trade through `r_nettd` and ran the
+   `trade` overlays at `0x08B9CC00`. On Linux, two clients with the
+   interpreter off uploaded offers, exchanged three soldier records, and
+   saved after downloading the results. The rosters looked the same
+   because both clients offered identical records from copies of one save.
 4. Package with `scripts/package-linux.sh <edition>` and
    `scripts/package-windows.py <edition>`. Packaging checks module identities
    (every overlay library and the templates library), the dependency closure,
@@ -59,8 +67,8 @@ contacts an external service.
 
 - `mpo-server` stores account passwords in plain text and implements part of
   the protocol; it is not a production server.
-- GAME SHARING (PO title menu) ends at once in a failed send: every player
-  runs the full game, and FREE VS has the same matches.
+- GAME SHARING (PO title menu) opens the FREE VS ad hoc menu on native
+  builds. In-game selection and return to title still need a live check.
 - An installed executable with an unknown hash runs under the interpreter;
   the missing-data check at start is not an integrity check.
 - Short interpreted sequences remain when a stage starts.
@@ -90,6 +98,8 @@ Check each archive itself, not a development build of the same platform.
 - [ ] HUD, subtitles, menus, movies, Fill and aspect modes, interpolation.
 - [ ] More than one GPU vendor, with measured game speed and frame times.
 - [ ] Every advertised multiplayer mode between machines, with disconnects.
+- [ ] Open the PortableKit menu during an infrastructure match and an ad hoc
+      session. Check that play and audio continue.
 
 ## Publishing
 
