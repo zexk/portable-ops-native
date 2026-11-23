@@ -75,8 +75,9 @@ contacts an external service.
 - Windows builds are tested under Wine only.
 - European and Japanese editions are swept headless; their features are
   mapped statically and not yet tried in game.
-- With frame interpolation, letters of the briefing's area list pop out one
-  by one while it scrolls (fine at 30 fps).
+- Frame interpolation of moving 2D elements (the briefing's area list, the
+  HUD) changed against doubles and overshoot; not yet checked live (see
+  feature research).
 
 ## Per-archive acceptance
 

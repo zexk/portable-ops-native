@@ -9,6 +9,9 @@
   its own degrees, without the stick's speed limit or its lag.
   `MGSPO_MOUSE_VIA_STICK=1` restores the old path.
 - Radar: its rim and noise ring are drawn again (2D lines were dropped).
+- Frame interpolation: moving HUD and menu elements no longer overshoot and
+  snap back with Prediction, and a scrolling list's letters no longer slide
+  across it or overlap the row leaving it.
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 

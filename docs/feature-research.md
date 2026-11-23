@@ -57,10 +57,19 @@ template library on Android, PO's speed and interpolation on phone GPUs, the
 touch layout for what PO uses (L/R, camera drag, quick equip's D-pad). First
 step: one APK, PO US, to measure size and speed on the user's phone.
 
-## Frame interpolation: briefing area list
+## Frame interpolation: moving 2D elements
 
-Letters of the briefing's area list pop out one by one while it scrolls
-with interpolation (fine at 30 fps). Every letter is its own through-mode
-quad; pairing by shared motion and the bounded carry did not change it.
-Next: a live scroll with `MGSPO_TRACE_THROUGH=200`, which prints both frames'
-2D groups and what the blend did to each.
+The briefing's area list and the HUD showed doubles, and moving 2D elements
+overshot then snapped back. Found from code and headless traces (PO
+ULUS-10202): the list is three rows 19 px apart, every glyph its own quad,
+so the leaving and the coming row are 38 px apart, inside the 48 px pairing
+limit, and glyphs they share paired across the list; a leaving row stood
+still while the next row slid over it; and Prediction carried each 2D step
+on by half a step. PortableKit 1775ba4 carries sprites only as far as they
+kept moving, drops pairs against the motion around them, and moves sprites
+without a partner with that motion, clipped to the list. Not yet checked
+live. Off switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
+`MGSPO_INTERPOLATION_NO_THROUGH_FLOW_CHECK`,
+`MGSPO_INTERPOLATION_NO_THROUGH_FOLLOW`. If artifacts remain, a live scroll
+with `MGSPO_TRACE_THROUGH=200` prints both frames' 2D groups, what the blend
+did to each (f: followed) and what it brought in.
