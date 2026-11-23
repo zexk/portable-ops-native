@@ -226,6 +226,14 @@ inline void turn_orbit(psprecomp::GuestMemory &memory, std::uint32_t camera) {
     return (memory.load32(player + 0x724u) & memory.load32(globals + 0x6cu)) != 0u || !flag(0x4fu);
 }
 
+[[nodiscard]] inline bool third_person_strafe(psprecomp::GuestMemory &memory, std::uint32_t player) {
+    constexpr std::uint32_t l_button = 0x100u;
+    const std::uint32_t held = memory.load32(player + 0x724u);
+    if ((held & l_button) == 0u) return false;
+    const std::uint32_t globals = memory.load32(camera_state.addresses.globals);
+    return (held & memory.load32(globals + 0x6cu)) == 0u;
+}
+
 // The movement stick (+0x730..) and the camera stick (+0x73c..) trade places:
 // x and y, strength, world angle and length.
 inline void swap_sticks(psprecomp::GuestMemory &memory, std::uint32_t player) {
@@ -287,12 +295,16 @@ inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContex
     analog_stalk::after(memory, player);
     const portablekit::settings::Settings &settings = portablekit::settings::current();
     if (settings.analog_camera) feed_camera_stick(static_cast<psprecomp::Runtime &>(rt), ctx, player);
-    if (settings.swap_sticks_first_person && first_person_swapped(memory, player)) swap_sticks(memory, player);
+    // The native locomotion path also tests action 7 when L is held.
+    // Keep the stick records in their native order during third-person strafing.
+    const bool swapped = first_person_swapped(memory, player);
+    if (settings.swap_sticks_first_person && swapped && !third_person_strafe(memory, player))
+        swap_sticks(memory, player);
     if (player == aim_player) aim_share[0] = aim_share[1] = 1.0f;
     // <prefix>_NO_RADIAL_AIM keeps the game's own first-person response.
     static const bool radial = portablekit::hle_extension::env("NO_RADIAL_AIM") == nullptr;
     if (!action(memory, player, 0xbau) && !action(memory, player, 7u)) return;
-    const std::uint32_t bytes = player + (first_person_swapped(memory, player) ? 0x732u : 0x73eu);
+    const std::uint32_t bytes = player + (swapped ? 0x732u : 0x73eu);
     // <prefix>_TRACE_AIM: both sticks as the game left them and the look stick after the rewrite.
     static const bool trace = portablekit::hle_extension::env("TRACE_AIM") != nullptr;
     const auto s8 = [&](std::uint32_t at) { return int(static_cast<std::int8_t>(memory.load8(at))); };

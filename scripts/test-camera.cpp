@@ -177,6 +177,30 @@ int main(int argc, char **argv) {
     memory.store32(settings + 4u, 0u);
     flag(0x148u, true);
     assert(!mgs::first_person_swapped(memory, player)); // Special-state exception still wins.
+
+    // The game's stick selector can also be active during L strafing. Run the
+    // input hook and check the two strength words, which radial aim leaves alone.
+    flag(0x148u, false);
+    flag(0xbau, false);
+    flag(7u, true);
+    flag(0x16u, true);
+    ctx.gpr[4] = player;
+    auto &input_settings = portablekit::settings::current();
+    input_settings.analog_camera = false;
+    const auto check_swap = [&](std::uint32_t held, bool enabled, bool expected) {
+        input_settings.swap_sticks_first_person = enabled;
+        memory.store32(player + 0x724u, held);
+        memory.store16(player + 0x730u, 200u);
+        memory.store16(player + 0x73cu, 80u);
+        mgs::player_input(runtime, ctx);
+        assert(memory.load16(player + 0x730u) == (expected ? 80u : 200u));
+        assert(memory.load16(player + 0x73cu) == (expected ? 200u : 80u));
+    };
+    check_swap(0x100u, true, false); // L only.
+    check_swap(0x200u, true, true);  // First person.
+    check_swap(0x300u, true, true);  // L during first person.
+    check_swap(0x200u, false, false);
+
     // Radial aim: what the game's per-axis look makes of the rewritten bytes,
     // (|byte| - 35)^2 a side, points along the stick and grows with its length.
     const auto aimed = [&](int x, int y) {
