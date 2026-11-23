@@ -43,11 +43,11 @@ decrypts). `server/mpo_server.c` implements it.
 
 ## PO's forms (ORIGINAL)
 
-PO, and PO+ in its ORIGINAL modes, send PO's forms of some commands; the
-server answers each in the same form and keeps two pools: a client sending
-`2005`, `3040`, `41xx` or `4300`-`4312` sees and joins only games made with
-`4310`, the others only games made with `4b10`. Layouts against PO+'s forms
-(read in PO+ US, which has both):
+PO, and PO+ in its ORIGINAL modes, send PO's forms of some commands. The
+lobby switches pools on versioned player and game requests such as
+`4100`/`4900` and `4300`/`4b00`. A client in the ORIGINAL pool sees
+and joins games made with `4310`. The PLUS pool sees games made with
+`4b10`. Layouts against PO+'s forms (read in PO+ US, which has both):
 
 | PO's form | PO+'s | Difference |
 |---|---|---|
@@ -56,7 +56,8 @@ server answers each in the same form and keeps two pools: a client sending
 | 4100 → 4101, 4104, 4105 | 4900 → 4901, 4904, 4905 | two statistics pages, not three |
 | 4102 → 4103 | 4902 → 4903 | the same |
 | 4300 → 4301-4303 | 4b00 → 4b01-4b03 | entries 45 bytes: without the three u32 after byte 21 and the last byte (0x13a740) |
-| 4304, 4306 | 4b04, 4b06 | the same here (zero) |
+| 4304 → 4305 | 4b04 → 4b05 | settings payload omits the five PLUS fields, as in 4310 |
+| 4306 | 4b06 | the same here (zero) |
 | 4310 → 4311 | 4b10 → 4b11 | settings 310 bytes padded to 312: without struct 0x2fc-0x300 (0x13c22c) |
 | 4312 → 4313 | 4b12 → 4b13 | without the three u32 after 0xa7 and the five bytes 0x2fc-0x300 (0x13cc04) |
 
@@ -77,13 +78,22 @@ second offer while one waits is refused with -25, a result for no offer
 with -24. Offers and unread results are kept
 in DIR/trades.bin. Layouts: the encyclopedia's network page, Online trade.
 
+Native clients identify their edition with a `disc=` query parameter on
+both requests to a dedicated server. For a mixed-region pair, the server
+converts the 32-bit type at record offset `+4` in each incoming soldier.
+If either soldier has no confirmed counterpart, both players keep that
+slot. Same-edition records are sent unchanged. Offers without an edition
+pair with other unmarked offers. An upgraded client can label its pending
+offer when it collects using the trade ID. The edition is saved alongside
+the result so a restart does not change the mapping.
+
 ## Gate (5731)
 
 | Command | Dir | Payload |
 |---|---|---|
 | 2805 | C→S | empty: hello |
 | 2802 | S→C | u32 0 |
-| 2803 | S→C | server list, 160 bytes: 49-byte entries {u32 index, u32 id, name[16], address[15] (ASCII), u16 port, u16 1, u16 type (1 gate, 2 account, 4 lobby), 4 zero}: GATE 5731, ACCOUNT 5732, SOLID_SNAKE (lobby) 5734 |
+| 2803 | S→C | server list, 3 × 49 bytes: {u32 index, u32 id, name[16], address[15] (ASCII), u16 port, u16 1, u16 type (1 gate, 2 account, 4 lobby), 4 zero}: GATE 5731, ACCOUNT 5732, SOLID_SNAKE (lobby) 5734 |
 | 2804 | S→C | u32 0: end of list |
 | 2008 | C→S | u8 (8 seen) |
 | 2009 | S→C | u32 0 |
@@ -118,8 +128,10 @@ against a known password.
 | 3004 | S→C | 256 bytes: u32 result, session token, then the player's records ("RECORDING", rank data) |
 | 4900 | C→S | empty: lobby information |
 | 4901 | S→C | 1024 bytes: u32 user id, player name[16], ..., "emblem", stats |
-| 4904, 4905 | S→C | 700 bytes each, three of each (u32 page 0-2 at the start): lists, contents not yet understood |
-| 4700 | C→S | 22 bytes: u16, LAN address[16], u16 game port, u16 |
+| 4904, 4905 | S→C | 700 bytes each, three of each: u32 page 0–2, then five 132-byte rule records. 4904 is the current account, 4905 is the selected account and prefixes a u32 result |
+| 4110 / 4111 | C→S / S→C | 320-byte profile block / u32 result |
+| 4112 / 4113 | C→S / S→C | 32-byte profile block / u32 result |
+| 4700 | C→S | 22 bytes: u16 public UDP port, LAN address[16], u16 LAN UDP port, u16 NAT flags |
 | 4701 | S→C | u32 0 |
 | 4702 | C→S | u16 status (2, 3 seen) |
 | 4703 | S→C | u32 0 |
@@ -127,6 +139,7 @@ against a known password.
 | 4b01 | S→C | u32 result, 0 starts the list (0x13ab34) |
 | 4b02 | S→C | games, 58 bytes each, read until the message ends (0x13ac24); see below |
 | 4b03 | S→C | u32 result: end of list (0x13aed0) |
+| 4b04 / 4b05 | C→S / S→C | Last room settings: empty / Blowfish-encoded u32 result and, on success, the unpadded create settings |
 | 4b10 | C→S | create a game: Blowfish(settings), 320 bytes (0x13c6a4); see below |
 | 4b11 | S→C | u32 result (0x13ca80) |
 | 4b12 | C→S | u32 game id: game details |
@@ -138,22 +151,50 @@ against a known password.
 | 4398 | C→S | the host, periodically: u32, then (u32 user id?, u32) pairs (0x13f650) |
 | 4399 | S→C | u32 result |
 | 4902 | C→S | u32 user id: player details |
-| 4903 | S→C | 512 bytes: u64 user id, name[16], emblem, stats; then three 4904 and 4905 pages as after 4901, which a joining client waits for before it joins |
+| 4903 | S→C | 512 bytes: u32 result, u32 user id, name[16], emblem, stats; then three 4904 and 4905 pages as after 4901, which a joining client waits for before it joins |
+| 4500 / 4502 | C→S / S→C | Add u8 list and u32 user id. Reply u32 result, then on success u32 user id, u8 list and name[16] |
+| 4510 / 4512 | C→S / S→C | Remove u8 list and u32 user id. Reply u32 result, then on success u8 list and u32 user id |
+| 4580 / 4581–4583 | C→S / S→C | Request u8 list. Reply: u32 result, zero or more 58-byte entries, u32 result |
 | 4320 | C→S | join game, Blowfish(u32 game id, password[16], 4 zero) (0x13d960) |
-| 4321 | S→C | u32 result; if 0, host public address[16] + u16 port, host LAN address[16] + u16 port (0x13daa0). The joiner then sends to the public address alone, about eight UDP packets over 15 s, so a joiner behind the host's own address needs the LAN address there |
+| 4321 | S→C | u32 result; if 0, host public address[16] + u16 public UDP port, host LAN address[16] + u16 LAN UDP port (0x13daa0). The joiner tries only the first endpoint. For clients behind the same public IP, the server puts the LAN endpoint there. If the host reported a zero public port, the server uses the LAN port |
 | 4322 | C→S | empty: the joiner gave up reaching the host (0x13dc24) |
 | 4323 | S→C | u32 result |
 | 4340 | C→S | the host, when a player reaches it: u32 user id (0x13dd98) |
 | 4341 | S→C | u32 result, u32 user id; the host answers the joiner only once a reply names it (0x13de8c) |
+| 4342 / 4343 | C→S / S→C | Player departure: u32 user id / u32 result and u32 user id |
+| 4346 / 4347 | C→S / S→C | Player ejection: same layout as departure |
+| 4380 / 4381 | C→S / S→C | Host closes the game: empty / u32 result |
+| 4392 / 4393 | C→S / S→C | Host starts a round: u8 round index / u32 result |
 | 43b0 | C→S | empty: start of a list, sent by host and joiner alike |
 | 43b1 | S→C | u32 0 |
 | 43b2 | C→S | 240 bytes, three seen; each carries a name (DINGO, NIGHTHAWK): likely the player's squad members (unverified) |
 | 43b3 | S→C | u32 0 |
 | 43b4 | C→S | empty: end of the rule list |
 | 43b5 | S→C | u32 0 |
-| 43a0 | C→S | u32 user id, u32 (10 seen): result report? |
-| 43a1 | S→C | empty |
+| 43a0 / 43a1 | C→S / S→C | PO+: u32 user id, u32 selection (0–10) / u32 result. Selection semantics remain unverified |
+| 4400 | C→S | PO+: u32 user id, zero-terminated match chat text. The server discards this reporting copy. Players exchange chat directly |
 | 0003 | C→S | empty: goodbye |
+
+List 0 is Friend List and list 1 is Blacklist. Lists persist in
+`player-lists.bin` and are shared across an account's PO and PO+ sessions.
+PO can see 16 entries per list and PO+ can see 32. Only the owner receives
+the lists in player records. The server refuses a game join if either
+account has blacklisted the other.
+
+ORIGINAL and PLUS both send `4110` and `4112`. Valid uploads replace that
+account's corresponding file, `profile-<id>-4110.bin` or
+`profile-<id>-4112.bin`, without changing the connection's pool. The two
+blocks are shared across the account's pools and returned to their owner at
+bytes 60 and 380 of `4101` and `4901`. Missing or unreadable blocks yield
+zeros. An invalid upload length or a failed write returns an error.
+
+PLUS player-info pages use 0 for Real Combat and 2 for Virtual Combat.
+ORIGINAL uses page 0 and 128-byte rule records. Player records show the
+latest Vs. Rating for the current pool. Pages show kills, deaths, rounds,
+wins, elapsed time, score and the supported PLUS credits for single-rule
+participation. Mixed-rule reports still count toward All Rules. Older
+PLUS totals predate the combat-mode split, so they remain on the
+leaderboards while the player-info pages fill from new uploads.
 
 ### Games
 
@@ -173,11 +214,27 @@ u32 +0x258, +0x25c, +0x260; u8 +0x264, +0x265; u32 +0x268; u16 +0x270; u32
 +0x2f6), 341 bytes in all; then up to nine players until the message ends:
 u32 user id, name[16], u8, five u32 (41 bytes). The password is not sent.
 
-A 4b02 entry: u32 game id, name[16], u8 locked, u8 (+0xa7), three u32, four
-u8, bytes[2] (+0x2f1), u8, u32, two u8, u32, u16, u32, u8, stored in
-0x44-byte slots (at most 1000). The online menu, a stage module, reads them;
-from SaveMGO's one listed game, the first two u8 are a (mode, map) pair, the
-round being played, and the rest is not yet understood.
+A 4b02 entry stores the current round's mode and map at bytes 34 and 35,
+capacity at byte 37, confirmed population at byte 40, rating restriction at
+byte 46, and its u32 threshold starting at byte 47. The 4302 entry omits
+bytes 22–33 and the last byte, shifting those fields back by 12 bytes.
+Create settings carry capacity at byte 210 and rating mode and threshold at
+223 and 224. Mode 1 sets a minimum rating, mode 2 a maximum. The server
+uses capacity 7 if the supplied capacity is outside 1–9.
+
+The detail reply lists players after the host confirms their joins.
+Departure, ejection and lobby disconnect free a slot. A host close removes
+the room from listings and prevents new joins. The server keeps the room
+record for final match uploads until the host disconnects or creates another
+room.
+
+The server remembers each account's last accepted create settings per game
+pool in `room-settings-<id>-po.bin` or `room-settings-<id>-plus.bin` under
+the data directory. The saved template includes the room password and goes
+only to its owner. POSIX files are owner-only, and Windows files inherit
+the data directory's permissions. On first use or an unreadable template,
+the encrypted reply carries result -506 so the create form keeps its
+defaults.
 
 SaveMGO's replies carry stale bytes from earlier messages in their unused
 space (news text, other players' names); our server zeroes them.
@@ -185,7 +242,8 @@ space (news text, other players' names); our server zeroes them.
 ## HTTP
 
 Paths are relative to the web server's root (`/us/mpo/` for the US game).
-Requests are POSTed as `application/x-www-form-urlencoded`, `data=...`.
+Registration, trade and rankings use form-encoded POSTs. Document paths
+such as the policy and FAQ are fetched with GET.
 
 | Path | Fields | Notes |
 |---|---|---|
@@ -193,11 +251,76 @@ Requests are POSTed as `application/x-www-form-urlencoded`, `data=...`.
 | reguser/deluser.html | name, passwd | delete account |
 | reguser/chgpswd.html | name, passwd, pswdnew | change password |
 | rank/mg3getrank.html | term, rule, skey, from, records, pid | rankings |
-| cyberval_15/cyb_up.html, cyb_dl.html, cyb_get_rank.html | | uploads, downloads, rankings |
+| cyberval/cyb_up.html, cyb_dl.html and cyberval_15 equivalents | data | Cyber-Survival deployment and withdrawal |
+| cyberval/cyb_get_rank.html and cyberval_15 equivalent | data | Cyber-Survival rankings |
 | policy_15/policy15_us_en.html | | terms of use, plain text |
 | text/list_ngword_utf8_lf.bin | | banned words; SaveMGO serves an empty list (24 bytes) |
 | text/weapon_params.bin | | balance overrides; optional |
+
+The host uploads match statistics when a player slot closes. The server
+accepts the host or a player confirmed through the game handshake, with
+one upload per participation after the first round starts. ORIGINAL
+`4390` is 128 bytes and PLUS `4b90` is 132 bytes. The server keeps
+kill, death and teammate-kill credits, plus elapsed seconds, separately
+for both pools in `match-stats.bin`. Regular leaderboards support Total
+and This Week (starting Monday at midnight JST), top and player-centered
+pages, and rule filters. A single-rule upload also counts toward its
+rule board. Mixed-rule uploads count toward All Rules.
+
+The Score board sums the signed points at byte `0x1C` of the host's
+statistics upload. Stored records that predate point tracking start at zero.
+The Vs. Rating board uses the latest rating in
+the host upload for the selected period and rule. Its u32 wire field is
+at byte `0x7C` in ORIGINAL and `0x80` in PLUS. Older saved statistics
+show zero until the next matching upload supplies a rating. PLUS also
+shows Fulton and Whiteflag credits from those uploads. Data Reload
+stays zero pending a verified way to count restored saves.
 | text/online_faq_us_en.txt | | FAQ |
 | advertise/lobby%02d_img.html | | lobby banner image |
 
 Each server's operator chooses the terms, news, banner, FAQ and banned words.
+
+Account creation accepts protocol version `10` (PO) or `15` (PO+).
+The response is HTTP 200 with a decimal status and newline. Status 0 means
+the account was saved, 3 means the player name is taken, and 1 is a generic
+registration failure. Both modes share the account file. Deletion and
+password changes still require server administration.
+
+Cyber-Survival authenticates the request's signed binary body and account
+token. Deployments persist in `cyber.bin`. A repeated upload of a pending
+team returns its original id, and a repeated withdrawal returns the same
+result until a new deployment replaces it. PO and PO+ use separate pools
+and wire layouts. The dedicated server pairs available teams in those
+pools at six-hour windows, starting at 03:00 JST in PO and 02:00 JST in
+PO+. An unmatched team faces a local bot patrol with the same active
+formation and scaled LIFE and Stamina. Patrol battles count toward the
+player's record and carry normal loss and retreat rules. Patrol soldiers
+are ineligible as prisoners. The server keeps up to four reports per
+deployment and returns attack, hit and LIFE totals from its simulation.
+The selected retreat
+condition stops future battles if a soldier finishes a battle at zero or
+at half LIFE or less, or the team reaches three losses, respectively.
+Wins can award up to four prisoners per deployment. An eligible downed
+opponent is returned as a recruit without equipment, with outcome 2 in
+the opponent's own withdrawal. Native clients tag the disc edition so
+the server can translate confirmed regional counterparts. Untagged
+clients use common soldier IDs. A PO+ win without a capture can award a
+volunteer. The simulation uses the weapon IDs to
+choose names, ranges, action counts, magazine sizes and approximate damage.
+Lighter weapons act first. A hit can interrupt a heavier attack aimed at
+the shooter. Grenades and RPGs are exempt. An empty magazine takes one
+action to reload. Tranquilizers and close combat drain Stamina. Surviving
+soldiers can use support items after attacks. First aid and rations apply
+then. Smoke, stun, chaff, detection and protection gear, and distractions
+affect the next attack phase. TNT and Claymore traps stay in place until
+triggered or disarmed by a mine detector.
+PO+ teams with empty loadouts get the SAA fallback seen in a SaveMPO
+report. Support values are approximate. Exact reload timings and skill
+modifiers remain open.
+
+Cyber-Survival rankings persist by account in `cyber.bin`, separately
+for PO and PO+. The menu can request all time, this or last week, and
+this or last month. Each entry sends rank, player name, battles, wins and
+losses. Weeks begin Monday at midnight JST. The local server sorts by
+wins minus losses, matching the captured SaveMGO all-time board. Ties
+use account ID locally. Draws count toward displayed battles.
