@@ -35,13 +35,23 @@ inline constexpr std::array<std::string_view, 20> kAreas{
     "Airport",             "Power Substation",   "Silo Entrance",    "Silo Complex", "Launch Control Room",
 };
 
-// The area of a story stage (st05, st0501, st07tn, st10_boss) or an online
-// map (n05), or empty for menus and anything unknown.
+// Story stages (st05, st0501, st07tn, st10_boss), Infinity Mission or
+// online maps (n05). Menus and unknown stages have no area.
 constexpr std::string_view area(std::string_view stage) {
-    const std::size_t digits = stage.starts_with("st") ? 2u : stage.starts_with("n") ? 1u : 0u;
-    if (digits == 0u || stage.size() < digits + 2u) return {};
+    if (stage.starts_with("trneko")) {
+        // Each trnekoAAVV uses trstAA.geom. Variants run from 00 to 04.
+        if (stage.size() != 10 || stage[8] != '0' || stage[9] < '0' || stage[9] > '4') return {};
+        stage.remove_prefix(6);
+    } else if (stage.starts_with("st")) {
+        stage.remove_prefix(2);
+    } else if (stage.starts_with("n")) {
+        stage.remove_prefix(1);
+    } else {
+        return {};
+    }
+    if (stage.size() < 2) return {};
     unsigned number = 0;
-    for (const char c : stage.substr(digits, 2u)) {
+    for (const char c : stage.substr(0, 2)) {
         if (c < '0' || c > '9') return {};
         number = number * 10u + static_cast<unsigned>(c - '0');
     }

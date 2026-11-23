@@ -44,10 +44,23 @@ namespace mgs::discord {
 // " (online)" for the online maps) or a screen; empty shows only the game.
 inline std::string label(std::string_view stage) {
     const std::string_view area = presence::area(stage);
-    if (!area.empty()) return std::string(area) + (presence::online(stage) ? " (online)" : "");
+    if (!area.empty()) {
+        if (stage.starts_with("trneko")) return "Infinity Mission - " + std::string(area);
+        return std::string(area) + (presence::online(stage) ? " (online)" : "");
+    }
     if (stage == "title") return "Title screen";
     if (stage == "briefing") return "Briefing";
     if (stage == "ending") return "Ending";
+    if (stage.starts_with("bossrush")) return "Boss Rush";
+    if (stage == "train_select" || stage == "train03" || stage == "train05" || stage == "train18")
+        return "Training";
+    if (stage == "apscan") return "Access Point Scan";
+    if (stage == "gpstest") return "GPS Scan";
+    if (stage == "addscvr") return "Ad Hoc Trade";
+    if (stage == "ntmenu2") return "Online lobby";
+    if (stage == "cyberval2") return "Cyber-Survival";
+    if (stage == "trade") return "Online Trade";
+    if (stage == "frvsmenu" || stage == "gsmenu" || stage == "gsclimenu") return "Ad Hoc lobby";
     return {};
 }
 
@@ -165,7 +178,7 @@ inline void run() {
     auto next_try = std::chrono::steady_clock::now();
     std::unique_lock lock(worker.mutex);
     for (;;) {
-        // Off: wait for a change only. Not connected: until the next try.
+        // While enabled, revisit the pipe even if the player stays on one screen.
         if (!worker.enabled) worker.wake.wait(lock, [] { return worker.dirty; });
         else worker.wake.wait_until(lock, next_try, [] { return worker.dirty; });
         const bool enabled = worker.enabled;
@@ -205,8 +218,7 @@ inline void run() {
             }
         }
         lock.lock();
-        // Not connected: come back for the next try; connected: on a change.
-        if (connected) next_try = std::chrono::steady_clock::now() + std::chrono::hours(24);
+        if (connected) next_try = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     }
 }
 
