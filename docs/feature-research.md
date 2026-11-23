@@ -60,16 +60,20 @@ step: one APK, PO US, to measure size and speed on the user's phone.
 ## Frame interpolation: moving 2D elements
 
 The briefing's area list and the HUD showed doubles, and moving 2D elements
-overshot then snapped back. Found from code and headless traces (PO
-ULUS-10202): the list is three rows 19 px apart, every glyph its own quad,
-so the leaving and the coming row are 38 px apart, inside the 48 px pairing
-limit, and glyphs they share paired across the list; a leaving row stood
-still while the next row slid over it; and Prediction carried each 2D step
-on by half a step. PortableKit 1775ba4 carries sprites only as far as they
-kept moving, drops pairs against the motion around them, and moves sprites
-without a partner with that motion, clipped to the list. Not yet checked
-live. Off switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
+overshot then snapped back. Found from code and traces (PO ULUS-10202): the
+list is three rows 19 px apart, every glyph its own quad, drawn top row,
+bottom row, then the highlighted middle row; the leaving and the coming row
+are 38 px apart, inside the 48 px pairing limit, so glyphs they share paired
+across the list; a leaving row stood still while the next row slid over it;
+and Prediction carried each 2D step on by half a step. PortableKit 1775ba4
+carries sprites only as far as they kept moving and moves sprites without a
+partner with what moves around them, clipped to the list (user, live: the
+ghosting almost gone). fa7fae0 pairs sprites by the motion their
+neighbours support, against what that live trace still showed (static
+footer text holding the row's first glyphs, a long name's far end, glyphs
+pairing by chance across rows); replayed offline, none of it remains. Not
+yet checked live. Off switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
 `MGSPO_INTERPOLATION_NO_THROUGH_FLOW_CHECK`,
-`MGSPO_INTERPOLATION_NO_THROUGH_FOLLOW`. If artifacts remain, a live scroll
-with `MGSPO_TRACE_THROUGH=200` prints both frames' 2D groups, what the blend
-did to each (f: followed) and what it brought in.
+`MGSPO_INTERPOLATION_NO_THROUGH_FOLLOW`. If artifacts remain, a live session
+with `MGSPO_TRACE_THROUGH=100000` prints each pair's 2D groups with their
+keys, what the blend did to each (f: followed) and what it brought in.
