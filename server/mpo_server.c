@@ -46,6 +46,7 @@ typedef int sock_t;
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -64,6 +65,7 @@ typedef int sock_t;
 #define MAX_CLIENTS 200
 #define BUFFER_SIZE (24 + 65535 + 1)
 
+#ifndef MPO_SERVER_EMBEDDED
 static const char USAGE[] =
     "usage: mpo-server [--address PUBLIC_IP] [--web-port PORT] [--data DIR] [--game EBOOT]\n"
     "       mpo-server [--data DIR] adduser NAME PASSWORD PLAYER_NAME\n"
@@ -75,6 +77,7 @@ static const char USAGE[] =
     "banner.bin and weapon_params.bin, which the game needs to go on line;\n"
     "--game EBOOT makes a neutral one from the game's decrypted executable.\n"
     "Point a client at it with <PREFIX>_ONLINE_SERVER=host[:web port].\n";
+#endif
 
 static const uint8_t MASK[4] = {0x5a, 0x70, 0x85, 0xaf};
 static const uint8_t MAC_KEY[] = "Z7/biJ46TzGF-8yx";
@@ -86,9 +89,19 @@ static const uint8_t CIPHER_KEY[56] = {
     0x51, 0x27, 0x10, 0x3f, 0x77, 0x0e, 0xc0, 0xa9, 0x16, 0x5c, 0xd9, 0x38, 0xe4, 0xf2,
 };
 
+/* Set while a game opens the server inside itself (mpo_local_open): a
+ * failure returns there instead of ending the program. */
+static jmp_buf *die_jump;
+
+static void stop(void) {
+    if (die_jump)
+        longjmp(*die_jump, 1);
+    exit(1);
+}
+
 static void die(const char *what) {
     perror(what);
-    exit(1);
+    stop();
 }
 
 static void put_u32(uint8_t *p, uint32_t v) {
@@ -327,6 +340,10 @@ static void blowfish(uint8_t *data, size_t n, int decrypt) {
 
 static char data_dir[1024] = "server-data";
 static char address[64];
+/* Run inside a game for its own Cyber-Survival (mpo_local_open): any login
+ * makes or opens its account, patrol soldiers can be taken prisoner, and a
+ * deployment may ask for its battles at once. */
+static int local_mode;
 
 /* The whole of DIR/name, NUL-terminated, or NULL. */
 static uint8_t *read_file(const char *path, size_t *size) {
@@ -684,7 +701,7 @@ static void player_lists_load(void) {
     fclose(f);
     if (!ok) {
         fprintf(stderr, "invalid player lists in %s\n", path);
-        exit(1);
+        stop();
     }
 }
 
@@ -774,7 +791,7 @@ static void match_scores_load(void) {
     fclose(f);
     if (!ok) {
         fprintf(stderr, "invalid match statistics in %s\n", path);
-        exit(1);
+        stop();
     }
 }
 
@@ -824,7 +841,7 @@ static void make_weapon_params(const char *executable) {
     uint32_t data = size >= phoff + 40 ? get_le32(exe + phoff + 32 + 4) : 0; /* second header's p_offset */
     if (!phoff || (uint64_t)data + 0x3F90 + 0xD0 > size) {
         fprintf(stderr, "%s: not the game's executable\n", executable);
-        exit(1);
+        stop();
     }
     enum { HEADER = 0x14 + 6 * 12, TABLE = 0xD0 };
     uint8_t file[HEADER + TABLE] = {0};
@@ -905,7 +922,11 @@ static game_t *game_by_id(uint32_t id) {
 static void send_all(sock_t fd, const void *data, size_t n) {
     const char *p = data;
     while (n) {
+#ifdef MSG_NOSIGNAL
+        int sent = send(fd, p, (int)n, MSG_NOSIGNAL); /* a game hosting it must not get SIGPIPE */
+#else
         int sent = send(fd, p, (int)n, 0);
+#endif
         if (sent <= 0)
             return; /* the receive side notices and closes */
         p += sent, n -= sent;
@@ -1036,7 +1057,12 @@ static int account(client_t *c, uint16_t command, const uint8_t *payload, size_t
          * (seen: a login as "posnake"/"portable1" hashed "POSNAKE"/"PORTABLE1"),
          * so the password in capitals is accepted too. */
         int ok = 0;
-        if (user && length >= 32) {
+        if (local_mode) {
+            /* One player on his own computer: the login names his account. */
+            if (!user && register_user(name, "LOCALPLAY", name, 0) == ACCOUNT_OK)
+                user = user_by_name(name);
+            ok = user != NULL;
+        } else if (user && length >= 32) {
             char upper[sizeof user->password];
             size_t n = strlen(user->password);
             for (size_t i = 0; i <= n; i++)
@@ -2334,7 +2360,7 @@ static void cyber_load(void) {
     fclose(f);
     if (!ok) {
         fprintf(stderr, "invalid Cyber-Survival data in %s\n", path);
-        exit(1);
+        stop();
     }
 }
 
@@ -2859,17 +2885,39 @@ static int cyber_waiting(const cyber_deployment *d, uint32_t window) {
 
 /* Give an unmatched team a patrol opponent with the same active rows.
  * The patrol's stats and equipment are local balance, independent of SaveMPO. */
+/* A local patrol soldier's record, made from the player's own: renamed, at
+ * the patrol's LIFE, Stamina and Sense, unarmed, with its checksum. */
+static void cyber_patrol_record(uint8_t *record, const char *name, unsigned life, unsigned stamina, unsigned sense) {
+    memset(record + 0x10, 0, 16);
+    for (size_t i = 0; name[i] && i < 15; i++)
+        record[0x10 + i] = (uint8_t)toupper((unsigned char)name[i]);
+    put_le32(record + 0x24, life), put_le32(record + 0x28, life);
+    put_le32(record + 0x2c, stamina * 10), put_le32(record + 0x30, stamina * 10);
+    put_le32(record + 0x34, sense);
+    memset(record + 0x4c, 0, 8);
+    put_le32(record + 0x80, cyber_soldier_crc(record));
+}
+
 static void cyber_patrol(cyber_deployment *player, uint32_t window) {
     const int plus = player->plus;
     const size_t stride = plus ? CYBER_SENT_SLOT : CYBER_PO_SENT_SLOT;
-    cyber_deployment patrol = {.plus = (uint8_t)plus, .release = player->release};
+    /* A local patrol can be captured, so it needs an id; one per battle
+     * keeps battles fought in one window from repeating each other. */
+    cyber_deployment patrol = {.id = local_mode ? UINT32_MAX - player->battles : 0, .plus = (uint8_t)plus,
+                               .release = player->release};
     static const char *const names[] = {"Forward One", "Forward Two", "Medic", "Patrol Leader"};
     for (unsigned i = 0; i < 4; i++) {
         const uint8_t *own = player->team + stride * i;
         if (!own[1] || (player->lost & (1u << i))) continue;
         uint8_t *slot = patrol.team + stride * i;
-        slot[1] = plus ? 21 : 1;
-        slot[24] = plus ? 21 : 20;
+        if (local_mode && plus) {
+            /* A PO+ prisoner is a whole soldier record: copy the player's. */
+            memcpy(slot, own, stride);
+            memset(slot + 2, 0, 16);
+        } else {
+            slot[1] = plus ? 21 : 1;
+            slot[24] = plus ? 21 : 20;
+        }
         memcpy(slot + 2, names[i], strlen(names[i]));
         const unsigned life = plus ? cyber_limit(cyber_u16(own + 18), 500) : 500 + cyber_po_stat(own + 18);
         const unsigned stamina = plus ? cyber_limit(cyber_u16(own + 20), 10000) : 500 + cyber_po_stat(own + 20);
@@ -2879,9 +2927,12 @@ static void cyber_patrol(cyber_deployment *player, uint32_t window) {
         slot[18] = (uint8_t)patrol_life, slot[19] = (uint8_t)(patrol_life >> 8);
         slot[20] = (uint8_t)patrol_stamina, slot[21] = (uint8_t)(patrol_stamina >> 8);
         slot[22] = (uint8_t)cyber_limit(cyber_u16(own + 22), 45);
+        slot[23] = 0;
         slot[0x2c] = plus ? 5 : 3; /* SAA */
         slot[0x2d] = i == 2 ? (plus ? 0x81 : 39) : slot[0x2c];
         slot[0x2e] = slot[0x2f] = plus ? 6 : 4; /* SCORPION */
+        if (local_mode && plus)
+            cyber_patrol_record(slot + CYBER_POP_RECORD_AT, names[i], patrol_life, patrol_stamina, slot[22]);
     }
     cyber_battle(player, &patrol, window);
 }
@@ -2927,7 +2978,7 @@ static void cyber_tick(uint32_t now) {
     }
 }
 
-static void cyber_deploy(client_t *c, uint32_t user, int plus, mpo_release release, const uint8_t *body) {
+static void cyber_deploy(client_t *c, uint32_t user, int plus, mpo_release release, const uint8_t *body, int instant) {
     const size_t stride = plus ? CYBER_SENT_SLOT : CYBER_PO_SENT_SLOT;
     const size_t team_at = plus ? CYBER_TEAM_AT : CYBER_PO_TEAM_AT;
     const size_t retreat_size = plus ? 2 : 1;
@@ -2975,6 +3026,11 @@ static void cyber_deploy(client_t *c, uint32_t user, int plus, mpo_release relea
             web_binary_reply(c, -4, NULL, 0);
             return;
         }
+    }
+    /* Instant: the team fights all its battles now, against patrols. */
+    for (unsigned k = 0; instant && k < CYBER_BATTLES && d->next_window != UINT32_MAX; k++) {
+        d->next_window = 0;
+        cyber_tick(cyber_now());
     }
     uint8_t answer[4];
     put_le32(answer, d->id);
@@ -3097,7 +3153,8 @@ static void cyber_rankings(client_t *c, int plus, const uint8_t *body, uint32_t 
     signed_web_reply(c, reply, size, size);
 }
 
-static int cyber_request(client_t *c, const char *path, const char *name, char *form, mpo_release release) {
+static int cyber_request(client_t *c, const char *path, const char *name, char *form, mpo_release release,
+                         int instant) {
     const int up = !strcmp(name, "cyb_up.html"), down = !strcmp(name, "cyb_dl.html");
     const int rank = !strcmp(name, "cyb_get_rank.html");
     if (!up && !down && !rank) return 0;
@@ -3113,7 +3170,7 @@ static int cyber_request(client_t *c, const char *path, const char *name, char *
         web_binary_reply(c, -1, NULL, 0);
         return 1;
     }
-    if (up) cyber_deploy(c, user->id, plus, release, body);
+    if (up) cyber_deploy(c, user->id, plus, release, body, instant);
     else if (down) cyber_withdraw(c, user->id, plus, release, get_le32(body + 4));
     else cyber_rankings(c, plus, body, cyber_now());
     return 1;
@@ -3246,7 +3303,8 @@ static int web_input(client_t *c) {
             account_request(c, name, request + body_at, body_length);
         } else if (!strcmp(name, "mg3getrank.html") || !strcmp(name, "mg3getrank15.html")) {
             match_rankings(c, !strcmp(name, "mg3getrank15.html"), request + body_at, (uint32_t)time(NULL));
-        } else if (!cyber_request(c, path, name, request + body_at, release) &&
+        } else if (!cyber_request(c, path, name, request + body_at, release,
+                                  local_mode && query && strstr(query, "instant=1")) &&
                    !trade_request(c, name, request + body_at, release >= MPO_POP_US ? release : MPO_RELEASE_UNKNOWN)) {
             printf("web POST %s\n", path);
             web_reply(c, "404 Not Found", "", 0, binary);
@@ -3311,7 +3369,8 @@ static void stun(sock_t fd) {
 
 static sock_t listen_on(int type, uint16_t port) {
     struct sockaddr_in at = {0};
-    at.sin_family = AF_INET, at.sin_port = htons(port), at.sin_addr.s_addr = htonl(INADDR_ANY);
+    at.sin_family = AF_INET, at.sin_port = htons(port);
+    at.sin_addr.s_addr = htonl(local_mode ? INADDR_LOOPBACK : INADDR_ANY);
     sock_t fd = socket(AF_INET, type, 0);
 #ifndef _WIN32
     int on = 1;
@@ -3325,6 +3384,7 @@ static sock_t listen_on(int type, uint16_t port) {
     return fd;
 }
 
+#ifndef MPO_SERVER_EMBEDDED
 static void default_address(void) {
     struct sockaddr_in probe = {0}, local;
     socklen_t length = sizeof local;
@@ -3336,6 +3396,7 @@ static void default_address(void) {
     snprintf(address, sizeof address, "%s", inet_ntoa(local.sin_addr));
     closesocket(fd);
 }
+#endif
 
 static void close_client(int i) {
     printf("%s %s closed\n", KIND_NAMES[clients[i].kind], clients[i].peer);
@@ -3350,6 +3411,9 @@ static void close_client(int i) {
     clients[i] = clients[--client_count];
 }
 
+static void serve(const sock_t listeners[4], sock_t udp);
+
+#ifndef MPO_SERVER_EMBEDDED
 int main(int argc, char **argv) {
     const char *game = NULL, *positional[4];
     int web_port = 80, positionals = 0;
@@ -3408,6 +3472,12 @@ int main(int argc, char **argv) {
     sock_t udp = listen_on(SOCK_DGRAM, STUN_PORT);
     printf("serving as %s: gate %d, account %d, lobby %d, STUN %d, web %d; %d accounts\n", address,
            GATE_PORT, ACCOUNT_PORT, LOBBY_PORT, STUN_PORT, web_port, user_count);
+    serve(listeners, udp);
+    return 1;
+}
+#endif
+
+static void serve(const sock_t listeners[4], sock_t udp) {
     for (;;) {
         fd_set ready;
         FD_ZERO(&ready);
@@ -3427,6 +3497,8 @@ int main(int argc, char **argv) {
             if (errno == EINTR)
                 continue;
 #endif
+            if (local_mode)
+                return; /* inside a game: stop serving, never end the game */
             die("select");
         }
         cyber_tick(cyber_now());
@@ -3473,3 +3545,56 @@ int main(int argc, char **argv) {
         }
     }
 }
+
+#ifdef MPO_SERVER_EMBEDDED
+/* A game's own Cyber-Survival: the server inside the game, on this computer
+ * only (127.0.0.1), with its data in DIR and its weapon table made from the
+ * game's executable GAME. mpo_local_open answers 0 and the web port, or -1
+ * when it cannot start (a port in use, unreadable data); mpo_local_serve then
+ * serves on the calling thread and does not return. */
+static sock_t local_sockets[5] = {INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET, INVALID_SOCKET};
+
+int mpo_local_open(const char *dir, const char *game, unsigned short *web_port) {
+    jmp_buf failed;
+    if (setjmp(failed)) {
+        die_jump = NULL;
+        for (int i = 0; i < 5; i++)
+            if (local_sockets[i] != INVALID_SOCKET)
+                closesocket(local_sockets[i]), local_sockets[i] = INVALID_SOCKET;
+        return -1;
+    }
+    die_jump = &failed;
+    local_mode = 1;
+    snprintf(data_dir, sizeof data_dir, "%s", dir);
+    snprintf(address, sizeof address, "127.0.0.1");
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa))
+        die("WSAStartup");
+#endif
+    make_dirs(data_dir);
+    load_accounts();
+    player_lists_load();
+    match_scores_load();
+    trades_load();
+    cyber_load();
+    make_weapon_params(game);
+    blowfish_init(CIPHER_KEY, sizeof CIPHER_KEY);
+    const uint16_t ports[4] = {GATE_PORT, ACCOUNT_PORT, LOBBY_PORT, 0};
+    for (int i = 0; i < 4; i++)
+        local_sockets[i] = listen_on(SOCK_STREAM, ports[i]);
+    local_sockets[4] = listen_on(SOCK_DGRAM, STUN_PORT);
+    struct sockaddr_in at;
+    socklen_t length = sizeof at;
+    if (getsockname(local_sockets[3], (struct sockaddr *)&at, &length))
+        die("getsockname");
+    *web_port = ntohs(at.sin_port);
+    die_jump = NULL;
+    printf("local server: %s, web %u, %d accounts\n", data_dir, (unsigned)*web_port, user_count);
+    return 0;
+}
+
+void mpo_local_serve(void) {
+    serve(local_sockets, local_sockets[4]);
+}
+#endif

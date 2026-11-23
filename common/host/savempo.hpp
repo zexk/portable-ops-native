@@ -12,6 +12,7 @@
 // such as our own (server/), whose web pages are then on that port (80 when
 // absent).
 
+#include "cyber_local.hpp"
 #include "profile.hpp"
 #include "psprecomp/runtime.hpp"
 #include "settings/settings.hpp"
@@ -33,8 +34,15 @@ inline const std::string &online_server() {
     return server;
 }
 
+// Where this request goes: the local Cyber-Survival server while one of its
+// stages asks (cyber_local.hpp), else the chosen server; empty means SaveMPO.
+inline std::string active_server() {
+    std::string local = cyber_local::route();
+    return local.empty() ? online_server() : local;
+}
+
 inline std::string savempo_host(std::string_view host) {
-    const std::string server = online_server();
+    const std::string server = active_server();
     const bool own = !server.empty();
     if (host.starts_with("mpogate") || host == "mpoweb.konamionline.com" || host == "info.service.konamionline.com")
         return own ? server.substr(0, server.find(':')) : std::string(kSaveMpoServer);
@@ -53,13 +61,15 @@ inline std::string savempo_url(std::string_view url) {
     std::string path(slash == std::string_view::npos ? std::string_view{} : url.substr(slash));
     std::string target = savempo_host(host);
     if (target == kSaveMpoServer && path.find("policy") != std::string::npos) path += "_savempo";
-    if (const std::string server = online_server(); !server.empty() && target == server.substr(0, server.find(':'))) {
+    if (const std::string server = active_server(); !server.empty() && target == server.substr(0, server.find(':'))) {
         target = server;
         const auto endpoint = std::string_view(path).substr(0, path.find('?'));
         if (endpoint.ends_with("/trd_up.html") || endpoint.ends_with("/trd_dl.html") ||
             endpoint.ends_with("/cyb_up.html") || endpoint.ends_with("/cyb_dl.html")) {
             path += path.find('?') == std::string::npos ? "?disc=" : "&disc=";
             path += portablekit::game().disc_id;
+            // Only the local server honors it.
+            if (endpoint.ends_with("/cyb_up.html") && cyber_local::instant) path += "&instant=1";
         }
     }
     return "http://" + target + path;

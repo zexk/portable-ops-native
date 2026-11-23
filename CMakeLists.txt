@@ -43,8 +43,11 @@ portablekit_add_game(${target}
     PROFILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${MGS_EDITION}"
     TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/templates"
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/common/host/voice_banks.cpp")
+            "${CMAKE_CURRENT_SOURCE_DIR}/common/host/voice_banks.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/server/mpo_server.c")
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/common/host")
+# Local Cyber-Survival (common/host/cyber_local.hpp) runs the server inside the game.
+target_compile_definitions(${target} PRIVATE MPO_SERVER_EMBEDDED)
 if(MGS_EDITION MATCHES "-(eu|jp)$")
     string(TOUPPER "${CMAKE_MATCH_1}" region)
     target_compile_definitions(${target} PRIVATE MGS_REGION_${region})

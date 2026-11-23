@@ -113,6 +113,13 @@ narration keeps the selected text language. The US and Japanese editions
 of Portable Ops+ can also swap trailer audio. Timed in-engine cutscenes
 in Portable Ops follow the installed edition.
 
+**Game > Cyber-Survival > Local** (both games, on by default) runs
+Cyber-Survival on your computer: any account ID and password log in, your
+team fights patrols, and downed patrol soldiers can be taken prisoner. The
+other online modes still use the online server. **Battles at once** fights
+all four battles as soon as you send a team, so you can withdraw it right
+away. Turn Local off to play Cyber-Survival on the online server.
+
 **Game > Discord status** (both games, off by default) shows the area or screen you
 are in, and the time since launch, on your Discord profile. It talks only to
 the Discord app running on the same computer. It reconnects if you restart

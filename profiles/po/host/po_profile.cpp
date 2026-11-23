@@ -170,6 +170,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
 #else
     mgs::recruitment::install();
 #endif
+    mgs::cyber_local::install();
     mgs::boot_skip::install(runtime, {po::at(0x3DF48u), po::at(0x220CD8u), po::kBanksBehindPointers,
                                       kRelease.returned, kRelease.title_procedure, kRelease.logo_update,
                                       kRelease.logo_first, kRelease.logo_done,
@@ -244,6 +245,7 @@ const GameProfile &game() {
                 mgs::difficulty::draw();
                 mgs::other_saves::draw();
                 mgs::recruitment::draw();
+                mgs::cyber_local::draw();
                 mgs::discord::draw();
                 mgs::fulton_settings::draw();
             },
@@ -255,6 +257,7 @@ const GameProfile &game() {
                 mgs::difficulty::reset();
                 mgs::other_saves::reset();
                 mgs::recruitment::reset();
+                mgs::cyber_local::reset();
                 mgs::voice_language::reset();
                 mgs::discord::reset();
                 mgs::fulton_settings::reset();
