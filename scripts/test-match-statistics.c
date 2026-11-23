@@ -367,10 +367,9 @@ int main(void) {
     }
 
     uint8_t settings[320] = {0}, report[0x84] = {0}, lookup[4], reply[1024];
-    const uint8_t first_round[] = {0};
     blowfish(settings, sizeof settings, 0);
+    /* Round 0 needs no 4392: the game sends one only for later rounds. */
     assert(send_lobby(&clients[0], peers[0], 0x4b10, settings, sizeof settings) == 0);
-    assert(send_lobby(&clients[0], peers[0], 0x4392, first_round, sizeof first_round) == 0);
     put_u32(report, host->id);
     put_u32(report + 4, 19);
     put_u32(report + 0x1c, 67);

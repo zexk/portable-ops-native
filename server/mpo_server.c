@@ -880,7 +880,7 @@ typedef struct {
     uint16_t public_port;
     uint8_t lan[18];
     int original;  /* created with 4310 (PO's form) rather than 4b10 */
-    int started, closed;
+    int closed;
     unsigned round_rule, round_index;
     struct {
         uint32_t user;
@@ -1358,6 +1358,18 @@ static int game_confirm_player(game_t *game, uint32_t user) {
     return 1; /* The client's retry or prior cancellation is harmless. */
 }
 
+/* A round begins: its rule counts for everyone playing. Round 0 begins with
+ * the game; the host sends 4392 only when a later round starts (seen live,
+ * PO+ US 1.01: the first 4392 carried index 1). */
+static void game_start_round(game_t *game, unsigned index) {
+    const unsigned mode = game->settings[S_RULES + 2 * index];
+    game->round_index = index;
+    game->round_rule = 1u << (mode < MATCH_ALL_RULES ? mode : MATCH_BOARDS);
+    for (unsigned i = 0; i < sizeof game->players / sizeof *game->players; i++)
+        if (game->players[i].active && !game->players[i].reported)
+            game->players[i].played_rules |= game->round_rule;
+}
+
 static void game_remove_player(game_t *game, uint32_t user) {
     if (!game) return;
     for (unsigned i = 1; i < sizeof game->players / sizeof *game->players; i++)
@@ -1389,7 +1401,7 @@ static void match_add_score(match_score *score, const match_score *delta) {
 }
 
 static int match_upload(game_t *game, int original, const uint8_t *payload, size_t length) {
-    if (!game || !game->started || game->original != original || length != (original ? 0x80u : 0x84u)) return 0;
+    if (!game || game->original != original || length != (original ? 0x80u : 0x84u)) return 0;
     const uint32_t id = get_u32(payload) & ~SAVEMPO_MARK;
     user_t *user = user_by_id(id);
     if (!user) return 0;
@@ -1573,6 +1585,7 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         memcpy(g->ip, c->ip, 16), memcpy(g->lan, c->lan, 18);
         g->public_port = c->public_port;
         memcpy(g->settings, plain, g->original ? ORIGINAL_SETTINGS_SIZE : SETTINGS_SIZE);
+        game_start_round(g, 0);
         if (!room_settings_save(g))
             fprintf(stderr, "lobby %s: cannot save room settings\n", c->peer);
         printf("lobby %s %s game %u '%.16s' by %s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
@@ -1644,15 +1657,8 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         send_u32(c, command + 1, ok ? 0 : UINT32_MAX);
     } else if (command == 0x4392) {
         game_t *game = game_by_host(c->fd);
-        if (game && length == 1 && payload[0] < 16) {
-            const unsigned mode = game->settings[S_RULES + 2 * payload[0]];
-            game->started = 1;
-            game->round_index = payload[0];
-            game->round_rule = 1u << (mode < MATCH_ALL_RULES ? mode : MATCH_BOARDS);
-            for (unsigned i = 0; i < sizeof game->players / sizeof *game->players; i++)
-                if (game->players[i].active && !game->players[i].reported)
-                    game->players[i].played_rules |= game->round_rule;
-        }
+        if (game && length == 1 && payload[0] < 16)
+            game_start_round(game, payload[0]);
         send_u32(c, command + 1, 0);
     } else if (command == 0x4316 || command == 0x4398) {
         /* Hosting began; the host's periodic u32 and (user id, value) pairs. */

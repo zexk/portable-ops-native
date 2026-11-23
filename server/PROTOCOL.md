@@ -184,7 +184,7 @@ against a known password.
 | 43b3 | S→C | u32 0 |
 | 43b4 | C→S | empty: end of the rule list |
 | 43b5 | S→C | u32 0 |
-| 43a0 / 43a1 | C→S / S→C | PO+: u32 user id, u32 selection (0–10) / u32 result. Selection semantics remain unverified |
+| 43a0 / 43a1 | C→S / S→C | PO+: a player leaving rates the host: the host's u32 user id, u32 rating 0–10 (default 5; seen live 2026-11-23) / u32 result |
 | 4400 | C→S | PO+: u32 user id, zero-terminated match chat text. The server discards this reporting copy. Players exchange chat directly |
 | 0003 | C→S | empty: goodbye |
 
@@ -272,7 +272,7 @@ such as the policy and FAQ are fetched with GET.
 
 The host uploads match statistics when a player slot closes. The server
 accepts the host or a player confirmed through the game handshake, with
-one upload per participation after the first round starts. ORIGINAL
+one upload per participation. Round 0 starts with the game; the host sends `4392` only for later rounds. ORIGINAL
 `4390` is 128 bytes and PLUS `4b90` is 132 bytes. The server keeps
 kill, death and teammate-kill credits, plus elapsed seconds, separately
 for both pools in `match-stats.bin`. Regular leaderboards support Total
