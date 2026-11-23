@@ -1,6 +1,6 @@
 /* cc -std=gnu99 -O2 -Wall -Wextra scripts/test-local-cyber.c -o out/test-local-cyber
  * Local Cyber-Survival (server/mpo_server.c in local mode): logins make
- * accounts, patrol soldiers become valid prisoners, instant deployments fight
+ * accounts, PO patrol soldiers become prisoners, instant deployments fight
  * at once. */
 #define main mpo_server_main
 #include "../server/mpo_server.c"
@@ -26,23 +26,44 @@ static void team(cyber_deployment *d) {
     }
 }
 
-static unsigned captures(void) {
-    cyber_deployment player;
+/* A PO team of four generic soldiers: wire LIFE and Stamina 900, Sense 80. */
+static void po_team(cyber_deployment *d) {
+    memset(d, 0, sizeof *d);
+    d->id = 2, d->user = 1, d->release = MPO_PO_US;
+    for (unsigned i = 0; i < 4; i++) {
+        uint8_t *slot = d->team + i * CYBER_PO_SENT_SLOT;
+        slot[1] = 1, slot[24] = 20;
+        memcpy(slot + 2, "SOLDIER", 7);
+        slot[18] = slot[20] = 0x84, slot[19] = slot[21] = 0x03, slot[22] = 80;
+        slot[0x2c] = slot[0x2d] = slot[0x2e] = slot[0x2f] = 3;
+    }
+}
+
+/* Whether a downed soldier of the patrol cyber_patrol fields would be taken. */
+static int patrol_capturable(int plus) {
+    cyber_deployment player, patrol = {.id = local_mode ? UINT32_MAX : 0, .plus = (uint8_t)plus,
+                                       .release = plus ? MPO_POP_US : MPO_PO_US};
+    if (plus) team(&player);
+    else po_team(&player);
+    uint8_t *slot = patrol.team;
+    slot[1] = plus ? 21 : 1, slot[24] = plus ? 21 : 20;
+    if (!cyber_capture(&player, &patrol, slot)) return 0;
+    assert(!plus && player.prisoners[0][0] == 3 && cyber_u16(player.prisoners[0] + 24) == 20);
+    return 1;
+}
+
+/* PO+ patrol battles win but never take prisoners: those wins bring
+ * volunteers, one for each win without a prisoner. */
+static void plus_patrols(void) {
+    unsigned wins = 0;
     for (uint32_t window = 1; window < 400; window++) {
+        cyber_deployment player;
         team(&player);
         cyber_patrol(&player, window * CYBER_PERIOD);
-        if (player.prisoner_count) {
-            const uint8_t *prisoner = player.prisoners[0], *record = prisoner + CYBER_POP_RECORD_AT;
-            assert(prisoner[0] == 3 && prisoner[1] == 21 && get_le32(record + 4) == 20);
-            assert(get_le32(record + 0x80) == cyber_soldier_crc(record));
-            assert(!strncmp((const char *)record + 0x10, "FORWARD", 7) || !strcmp((const char *)record + 0x10, "MEDIC") ||
-                   !strcmp((const char *)record + 0x10, "PATROL LEADER"));
-            assert(get_le32(record + 0x28) < 250 && get_le32(record + 0x24) == get_le32(record + 0x28));
-            assert(get_le32(record + 0x30) % 10 == 0 && get_le32(record + 0x34) <= 45 && !get_le32(record + 0x4c));
-            return window;
-        }
+        wins += player.wins;
+        assert(!player.prisoner_count);
     }
-    return 0;
+    assert(wins);
 }
 
 static int deploy(const char *query, uint32_t *id) {
@@ -91,10 +112,12 @@ int main(void) {
     snprintf(data_dir, sizeof data_dir, "%s", dir);
     blowfish_init(CIPHER_KEY, sizeof CIPHER_KEY);
 
-    /* A dedicated server never lets patrol soldiers go. */
-    assert(!captures());
+    /* A dedicated server never lets patrol soldiers go. Locally PO takes
+     * prisoners, which the game makes anew; PO+ wins bring volunteers. */
+    assert(!patrol_capturable(0) && !patrol_capturable(1));
     local_mode = 1;
-    assert(captures());
+    assert(patrol_capturable(0) && !patrol_capturable(1));
+    plus_patrols();
 
     /* Any login opens its account, made on first use. */
     int fds[2];
@@ -126,5 +149,5 @@ int main(void) {
         unlink(path);
     }
     assert(!rmdir(dir));
-    puts("Local logins, patrol prisoners and instant battles passed");
+    puts("Local logins, patrol rewards and instant battles passed");
 }

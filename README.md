@@ -114,9 +114,10 @@ of Portable Ops+ can also swap trailer audio. Timed in-engine cutscenes
 in Portable Ops follow the installed edition.
 
 **Game > Cyber-Survival > Local** (both games, on by default) runs
-Cyber-Survival on your computer: any account ID and password log in, your
-team fights patrols, and downed patrol soldiers can be taken prisoner. The
-other online modes still use the online server. **Battles at once** fights
+Cyber-Survival on your computer: any account ID and password log in and
+your team fights patrols. In Portable Ops+ each win brings a volunteer; in
+Portable Ops downed patrol soldiers can be taken prisoner. The other online
+modes still use the online server. **Battles at once** fights
 all four battles as soon as you send a team, so you can withdraw it right
 away. Turn Local off to play Cyber-Survival on the online server.
 

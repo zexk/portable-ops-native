@@ -2885,24 +2885,13 @@ static int cyber_waiting(const cyber_deployment *d, uint32_t window) {
 
 /* Give an unmatched team a patrol opponent with the same active rows.
  * The patrol's stats and equipment are local balance, independent of SaveMPO. */
-/* A local patrol soldier's record, made from the player's own: renamed, at
- * the patrol's LIFE, Stamina and Sense, unarmed, with its checksum. */
-static void cyber_patrol_record(uint8_t *record, const char *name, unsigned life, unsigned stamina, unsigned sense) {
-    memset(record + 0x10, 0, 16);
-    for (size_t i = 0; name[i] && i < 15; i++)
-        record[0x10 + i] = (uint8_t)toupper((unsigned char)name[i]);
-    put_le32(record + 0x24, life), put_le32(record + 0x28, life);
-    put_le32(record + 0x2c, stamina * 10), put_le32(record + 0x30, stamina * 10);
-    put_le32(record + 0x34, sense);
-    memset(record + 0x4c, 0, 8);
-    put_le32(record + 0x80, cyber_soldier_crc(record));
-}
-
 static void cyber_patrol(cyber_deployment *player, uint32_t window) {
     const int plus = player->plus;
     const size_t stride = plus ? CYBER_SENT_SLOT : CYBER_PO_SENT_SLOT;
-    /* A local patrol can be captured, so it needs an id; one per battle
-     * keeps battles fought in one window from repeating each other. */
+    /* Locally the patrol has an id, one per battle: battles fought in one
+     * window differ, and PO's patrol soldiers can be taken prisoner (the
+     * game makes them anew). A PO+ prisoner would be a copy of a record,
+     * which the game deletes as the same soldier; PO+ wins bring volunteers. */
     cyber_deployment patrol = {.id = local_mode ? UINT32_MAX - player->battles : 0, .plus = (uint8_t)plus,
                                .release = player->release};
     static const char *const names[] = {"Forward One", "Forward Two", "Medic", "Patrol Leader"};
@@ -2910,14 +2899,8 @@ static void cyber_patrol(cyber_deployment *player, uint32_t window) {
         const uint8_t *own = player->team + stride * i;
         if (!own[1] || (player->lost & (1u << i))) continue;
         uint8_t *slot = patrol.team + stride * i;
-        if (local_mode && plus) {
-            /* A PO+ prisoner is a whole soldier record: copy the player's. */
-            memcpy(slot, own, stride);
-            memset(slot + 2, 0, 16);
-        } else {
-            slot[1] = plus ? 21 : 1;
-            slot[24] = plus ? 21 : 20;
-        }
+        slot[1] = plus ? 21 : 1;
+        slot[24] = plus ? 21 : 20;
         memcpy(slot + 2, names[i], strlen(names[i]));
         const unsigned life = plus ? cyber_limit(cyber_u16(own + 18), 500) : 500 + cyber_po_stat(own + 18);
         const unsigned stamina = plus ? cyber_limit(cyber_u16(own + 20), 10000) : 500 + cyber_po_stat(own + 20);
@@ -2927,12 +2910,9 @@ static void cyber_patrol(cyber_deployment *player, uint32_t window) {
         slot[18] = (uint8_t)patrol_life, slot[19] = (uint8_t)(patrol_life >> 8);
         slot[20] = (uint8_t)patrol_stamina, slot[21] = (uint8_t)(patrol_stamina >> 8);
         slot[22] = (uint8_t)cyber_limit(cyber_u16(own + 22), 45);
-        slot[23] = 0;
         slot[0x2c] = plus ? 5 : 3; /* SAA */
         slot[0x2d] = i == 2 ? (plus ? 0x81 : 39) : slot[0x2c];
         slot[0x2e] = slot[0x2f] = plus ? 6 : 4; /* SCORPION */
-        if (local_mode && plus)
-            cyber_patrol_record(slot + CYBER_POP_RECORD_AT, names[i], patrol_life, patrol_stamina, slot[22]);
     }
     cyber_battle(player, &patrol, window);
 }

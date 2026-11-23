@@ -4,10 +4,11 @@
 // deployed teams against each other and reports later. With "Local" on (the
 // default) the port's own server (server/mpo_server.c, built in) runs inside
 // the game on 127.0.0.1 and CYBER-SURVIVAL+ goes there, while the other online
-// modes keep the online server. Any login opens or makes its local account,
-// teams fight patrols, and patrol soldiers can be taken prisoner. "Battles at
-// once" has a deployment fight its four battles as soon as it is sent. With
-// "Local" off, the online server runs Cyber-Survival as before.
+// modes keep the online server. Any login opens or makes its local account
+// and teams fight patrols: a PO+ win brings a volunteer, and PO can take
+// downed patrol soldiers prisoner. "Battles at once" has a deployment fight
+// its four battles as soon as it is sent. With "Local" off, the online
+// server runs Cyber-Survival as before.
 
 #include "install/user_data.hpp"
 #include "presence.hpp"
@@ -92,8 +93,8 @@ inline void draw() {
     using namespace portablekit::ui;
     section("Cyber-Survival");
     if (toggle_row("Local", enabled,
-                   {false, {}, "Runs Cyber-Survival on this computer: any login works, teams fight patrols and "
-                               "their soldiers can be taken prisoner. Off: the online server runs it."})) {
+                   {false, {}, "Runs Cyber-Survival on this computer: any login works and teams fight patrols. "
+                               "Off: the online server runs it."})) {
         enabled = !enabled;
         save();
     }
