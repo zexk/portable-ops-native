@@ -52,7 +52,7 @@ void check_wire() {
     memory.store32(stack + sites.publish_saved_ra, sites.local_publish_return);
     publish(runtime, ctx);
     assert(ctx.gpr[7] != record + kTag);
-    assert(memory.load8(ctx.gpr[7]) == kMagic && memory.load8(record + kTag) == 0);
+    assert(memory.load8(ctx.gpr[7]) == kHostMagic && memory.load8(record + kTag) == 0);
     ctx.set_gpr(7, received + kTag);
     memory.store32(stack + sites.publish_saved_ra, 5);
     memory.copy_in(received, outgoing);
@@ -106,30 +106,39 @@ void check_rules() {
     rules::stock_setting = false;
     rules::extras = +[]() -> std::uint8_t { return rules::kWideView | rules::kCrouchwalk; };
 
+    // Outside a match nothing is stock; in one, stock until the host speaks.
+    assert(!rules::stock());
+    rules::stage(true);
+    assert(rules::stock());
+
     // A client sends its extras; a receiver in another region still translates.
     std::array<std::uint8_t, 0xe8> record{};
     record[kType] = 76;
     assert(stamp(std::span(record).subspan(kTag), MPO_POP_US, rules::outgoing(false)));
-    assert(record[kTag + 1] == (MPO_POP_US | rules::kWideView | rules::kCrouchwalk));
+    assert(record[kTag] == kMagic && record[kTag + 1] == (MPO_POP_US | rules::kWideView | rules::kCrouchwalk));
     const std::uint8_t flags = record[kTag + 1] & ~kEdition;
     assert(translate(record, MPO_POP_JP) && record[kType] == kGeneric);
-    rules::received(flags);
-    assert(rules::others == (rules::kWideView | rules::kCrouchwalk) && !rules::stock());
+    rules::received(false, flags);
+    assert(rules::others == (rules::kWideView | rules::kCrouchwalk) && rules::stock());
 
-    // A host with stock rules sends only kStock and plays without extras;
-    // a client never sends kStock, whatever its own setting.
+    // The host's own record, with its magic, allows extras or not.
+    auto hosted = std::array<std::uint8_t, 0xe8>{};
+    assert(stamp(std::span(hosted).subspan(kTag), MPO_PO_EU, 0, kHostMagic) && translate(hosted, MPO_PO_US));
+    rules::received(true, 0u);
+    assert(!rules::stock());
+    rules::received(true, rules::kStock);
+    assert(rules::stock());
+
+    // A host follows its own setting and sends kStock with it.
     rules::stock_setting = true;
     assert(rules::outgoing(true) == rules::kStock && rules::stock());
-    assert(!(rules::outgoing(false) & rules::kStock) && !rules::stock());
-
-    // The host's kStock turns a client's extras off for the whole game.
     rules::stock_setting = false;
-    rules::received(rules::kStock);
-    assert(rules::stock() && rules::outgoing(false) == 0u);
-    rules::stage(true);
-    assert(rules::stock());
+    assert(rules::outgoing(true) == (rules::kWideView | rules::kCrouchwalk) && !rules::stock());
+    assert(!(rules::outgoing(false) & rules::kStock));
+
+    // The lobby ends the game.
     rules::stage(false);
-    assert(!rules::stock() && rules::others == 0u);
+    assert(!rules::stock() && rules::others == 0u && !rules::hosting && !rules::host_allows);
 
     // A create request carries the host's rules in its padding; nothing else
     // the cipher sees changes.

@@ -13,6 +13,8 @@
   players of this port play the games you host without crouchwalking, a
   field of view or detail distance above 100%, or the direct mouse camera.
   The same page lists the extras the other players in your game have on.
+  In a game hosted on a PSP or in PPSSPP, players of this port play by
+  stock rules.
   `mpo-server` lists a room whose host allows extras with " *" after its
   name.
 - Online: the game is told the address this PC's default route uses, not the

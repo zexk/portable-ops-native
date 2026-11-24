@@ -2,12 +2,12 @@
 
 // Extras in online games. Each native client stamps its soldier record as it
 // goes out (match_soldiers.hpp): the edition in the low three bits of the
-// stamp's second byte, the extras the player has on above them. A host with
-// "Stock rules in my games" sends kStock instead, and every native player in
-// its game then plays without extras. Only the host's own record leaves
-// through the stage's publish path (a client's goes out as object 0x81), so
-// no other player can set kStock. Players on a PSP or in PPSSPP have no
-// extras and ignore the bits.
+// stamp's second byte, the extras the player has on above them. Only the
+// host's own record leaves through the stage's publish path (a client's goes
+// out as object 0x81), and that stamp has a magic of its own. A host with
+// "Stock rules in my games" sends kStock instead of its extras. Native
+// players play without extras unless the host's stamp allows them, so a game
+// hosted on a PSP or in PPSSPP, which cannot say, is played by stock rules.
 
 #include "install/user_data.hpp"
 #include "profile.hpp"
@@ -33,14 +33,16 @@ constexpr std::uint8_t kCrouchwalk = 0x08u, kWideView = 0x10u, kFarDetail = 0x20
 inline bool stock_setting = false;          // Network > Stock rules in my games
 inline bool in_game = false;                // a match stage with the record hooks is loaded
 inline bool hosting = false;                // this player's record went out as the host's
-inline bool host_stock = false;             // the host's stamp asked for stock rules
+inline bool host_allows = false;            // a native host's stamp allowed extras
 inline std::uint8_t others = 0u;            // extras on other players' stamps in this game
 inline bool (*crouchwalking)() = nullptr;   // PO's, while it is on
 inline std::uint8_t (*extras)() = nullptr;  // this player's; unset, none
 inline bool mouse_turned = false;
 inline std::chrono::steady_clock::time_point mouse_turned_at{};
 
-inline bool stock() { return host_stock || (hosting && stock_setting); }
+// In a match, stock unless this port's host allows extras: a host on a PSP
+// or in PPSSPP cannot say so, and nobody knows yet before the records meet.
+inline bool stock() { return hosting ? stock_setting : in_game && !host_allows; }
 
 // The mouse turned the camera directly; it counts as an extra for ten minutes.
 inline void mouse_turn() {
@@ -71,17 +73,18 @@ inline std::string names(std::uint8_t flags) {
 }
 
 // The bits this player's stamp carries: kStock from a host with stock rules,
-// otherwise the extras in use, none under the host's stock rules.
+// otherwise the extras the player has on.
 inline std::uint8_t outgoing(bool host) {
     hosting = host;
     if (host && stock_setting) return kStock;
-    return stock() || !extras ? 0u : extras();
+    return extras ? extras() : 0u;
 }
 
-inline void received(std::uint8_t flags) {
-    if ((flags & kStock) && !host_stock) {
-        host_stock = true;
-        std::cout << "[match] the host plays by stock rules: extras off" << std::endl;
+// A stamp from another player; `host` when it came on the host's record.
+inline void received(bool host, std::uint8_t flags) {
+    if (host && host_allows == ((flags & kStock) != 0)) {
+        host_allows = !(flags & kStock);
+        std::cout << "[match] the host " << (host_allows ? "allows extras" : "plays by stock rules") << std::endl;
     }
     if (const std::uint8_t added = flags & kExtras & ~others) {
         others |= added;
@@ -94,7 +97,7 @@ inline void received(std::uint8_t flags) {
 inline void stage(bool match) {
     in_game = match;
     if (!match) {
-        hosting = host_stock = false;
+        hosting = host_allows = false;
         others = 0u;
     }
 }
@@ -170,8 +173,10 @@ inline void draw() {
                                "Players on a PSP or in PPSSPP have none of them."}))
         save(!stock_setting);
     if (in_game) {
-        info_row("This game", !stock() ? "Extras allowed" : hosting ? "Stock rules, yours" : "Stock rules, the host's");
-        info_row("Other players' extras", others ? names(others) : "None seen");
+        info_row("This game", hosting       ? (stock_setting ? "Stock rules, yours" : "Extras allowed, yours")
+                              : host_allows ? "Extras allowed by the host"
+                                            : "Stock rules: the host's, or a host without this port");
+        if (!stock()) info_row("Other players' extras", others ? names(others) : "None seen");
     }
 #endif
 }

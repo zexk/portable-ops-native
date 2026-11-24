@@ -14,21 +14,25 @@
 namespace mgs::match_soldiers {
 
 constexpr unsigned kType = 4, kTag = 0x21;
-constexpr std::uint8_t kMagic = 0xe9, kEdition = 0x07;
+constexpr std::uint8_t kMagic = 0xe9, kHostMagic = 0xea, kEdition = 0x07;
 constexpr std::uint32_t kGeneric = 20;
 
-// The magic, then the edition in the low three bits and match_rules' flags
-// above them. Releases up to 0.1.0-rc2 read a flagged stamp as no stamp.
-inline bool stamp(std::span<std::uint8_t> fields, mpo_release edition, std::uint8_t flags = 0) {
+// The magic (kHostMagic on the host's own record), then the edition in the
+// low three bits and match_rules' flags above them. Releases up to
+// 0.1.0-rc2 read a flagged stamp or the host's magic as no stamp.
+inline bool stamp(std::span<std::uint8_t> fields, mpo_release edition, std::uint8_t flags = 0,
+                  std::uint8_t magic = kMagic) {
     if (fields[0] || fields[1] || edition < MPO_PO_US || edition > MPO_POP_EU) return false;
-    fields[0] = kMagic;
+    fields[0] = magic;
     fields[1] = static_cast<std::uint8_t>(edition | (flags & ~kEdition));
     return true;
 }
 
+inline bool stamped(std::uint8_t magic) { return magic == kMagic || magic == kHostMagic; }
+
 inline bool translate(std::span<std::uint8_t> record, mpo_release target) {
     const auto source = static_cast<mpo_release>(record[kTag + 1] & kEdition);
-    if (record[kTag] != kMagic || source < MPO_PO_US || source > MPO_POP_EU) return false;
+    if (!stamped(record[kTag]) || source < MPO_PO_US || source > MPO_POP_EU) return false;
     record[kTag] = record[kTag + 1] = 0;
     if (source == target) return true;
     const auto type = std::uint32_t(record[kType]) | std::uint32_t(record[kType + 1]) << 8u |
@@ -148,7 +152,7 @@ inline void publish(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ct
             memory.copy_out(source, fields);
             // Only the host publishes its own record (PO US 1.02 n01 +0x87B0,
             // past the hosting check); a client sends it as 0x81.
-            if (stamp(fields, edition, match_rules::outgoing(true))) {
+            if (stamp(fields, edition, match_rules::outgoing(true), kHostMagic)) {
                 memory.copy_in(scratch + 0x100, fields);
                 ctx.set_gpr(7, scratch + 0x100);
             }
@@ -163,12 +167,13 @@ inline void apply(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx)
         const auto source = ctx.gpr[sites.apply_record_register];
         // The stage has published or checked the original record before
         // applying this match copy. Only its type and the temporary tag change.
-        if (memory.contains(source, 0x24) && memory.load8(source + kTag) == kMagic) {
+        if (memory.contains(source, 0x24) && stamped(memory.load8(source + kTag))) {
             std::array<std::uint8_t, 0x24> record{};
             memory.copy_out(source, record);
+            const bool host = record[kTag] == kHostMagic;
             const std::uint8_t flags = record[kTag + 1] & ~kEdition;
             if (translate(record, edition)) {
-                match_rules::received(flags);
+                match_rules::received(host, flags);
                 memory.copy_in(source + kType, std::span(record).subspan(kType, 4));
                 memory.store8(source + kTag, 0);
                 memory.store8(source + kTag + 1, 0);
