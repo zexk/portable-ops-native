@@ -15,6 +15,10 @@
   The same page lists the extras the other players in your game have on.
   `mpo-server` lists a room whose host allows extras with " *" after its
   name.
+- Online: the game is told the address this PC's default route uses, not the
+  first adapter listed. The lobby's router port mapping (UPnP) and joins
+  between players on one network no longer pick a Hyper-V, Docker or VPN
+  adapter's address.
   Players still on 0.1.0-rc2 skip region translation for a player who has
   extras on.
 - Frame interpolation: moving HUD and menu elements no longer overshoot and
