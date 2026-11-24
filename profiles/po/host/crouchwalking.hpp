@@ -293,6 +293,17 @@ inline void crouch_decision(psprecomp::CorpusRuntime &corpus, Context &ctx) {
     auto &memory = runtime.memory();
     if (inner) { inner = false; original(corpus, ctx); return; }
     const auto player = ctx.gpr[4], work = ctx.gpr[5];
+    // <prefix>_TRACE_REMOTE_CROUCH: this component running for another player
+    // (a remote one in a match) and where he is, to learn whether a remote
+    // crouchwalk can be drawn from here. Capped; position at player +0x100.
+    static const bool trace_remote = portablekit::hle_extension::env("TRACE_REMOTE_CROUCH") != nullptr;
+    if (trace_remote && memory.contains(player, 0xc00) && memory.load32(po::at(0x2f7060u)) != player) {
+        static unsigned traced = 0;
+        if (traced++ < 2000u)
+            std::cout << "[crouchwalk] other player 0x" << std::hex << player << " work 0x" << work << std::dec
+                      << " at " << std::bit_cast<float>(memory.load32(player + 0x100u)) << ' '
+                      << std::bit_cast<float>(memory.load32(player + 0x108u)) << std::endl;
+    }
     // A host's stock rules: the game's own crouch; move() hands the motion back.
     if (!enabled || match_rules::stock() || !memory.contains(player, 0xc00) || !memory.contains(work, 0x90) ||
         memory.load32(po::at(0x2f7060u)) != player) { original(corpus, ctx); return; }
