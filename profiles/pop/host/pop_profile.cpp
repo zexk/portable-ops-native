@@ -201,6 +201,7 @@ void module_code_ready(psprecomp::Runtime &runtime, std::string_view name, std::
 
 void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_savempo_mark(runtime, kSaveMpoMark);
+    mgs::match_rules::install_cipher(runtime, kBase + kRelease.append_u32 + 0x5E4u);
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
     mgs::difficulty::install(runtime, kDifficulty);

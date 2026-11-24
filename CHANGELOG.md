@@ -13,6 +13,8 @@
   players of this port play the games you host without crouchwalking, a
   field of view or detail distance above 100%, or the direct mouse camera.
   The same page lists the extras the other players in your game have on.
+  `mpo-server` lists a room whose host allows extras with " *" after its
+  name.
   Players still on 0.1.0-rc2 skip region translation for a player who has
   extras on.
 - Frame interpolation: moving HUD and menu elements no longer overshoot and

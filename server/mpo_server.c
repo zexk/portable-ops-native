@@ -897,6 +897,8 @@ typedef struct {
     uint16_t public_port;
     uint8_t lan[18];
     int original;  /* created with 4310 (PO's form) rather than 4b10 */
+    int native;    /* the host is the native port, which marks the padding */
+    uint8_t host_flags; /* its rules: NATIVE_STOCK, or the extras it has on */
     int closed;
     unsigned round_rule, round_index;
     struct {
@@ -1237,6 +1239,40 @@ enum {
     S_MODE_FLAGS = 304, S_REAL_COMBAT = 0x04, /* Game +0x2F0 bit 18. */
 };
 
+/* The native port's host writes NATIVE_MAGIC and its rules after the settings,
+ * in the cipher's padding: NATIVE_STOCK for stock rules, else the extras it
+ * has on (0x08 crouchwalking, 0x10 field of view, 0x20 detail distance, 0x40
+ * mouse camera). A room whose native host allows extras shows " *" after its
+ * name and "* Extras allowed" after its comment, where they fit. */
+#define NATIVE_MAGIC 0xe9
+#define NATIVE_STOCK 0x80
+
+static int game_allows_extras(const game_t *g) { return g->native && !(g->host_flags & NATIVE_STOCK); }
+
+/* 16 bytes; cut at a whole character (Shift JIS in Japan) to fit the mark. */
+static void room_name(uint8_t *out, const game_t *g) {
+    memcpy(out, g->settings + S_NAME, 16);
+    if (!game_allows_extras(g)) return;
+    size_t n = 0;
+    while (n < 16 && out[n]) {
+        const size_t step = (out[n] >= 0x81 && out[n] <= 0x9f) || (out[n] >= 0xe0 && out[n] <= 0xfc) ? 2 : 1;
+        if (n + step > 13) break;
+        n += step;
+    }
+    memcpy(out + n, " *", 3);
+    memset(out + n + 3, 0, 16 - n - 3);
+}
+
+static void room_comment(uint8_t *out, const game_t *g) {
+    static const char note[] = "* Extras allowed";
+    memcpy(out, g->settings + S_COMMENT, 128);
+    const size_t n = strnlen((char *)out, 128), gap = n ? 1 : 0;
+    if (game_allows_extras(g) && n + gap + sizeof note <= 128) {
+        out[n] = ' ';
+        memcpy(out + n + gap, note, sizeof note);
+    }
+}
+
 static unsigned game_capacity(const game_t *game) {
     const unsigned limit = game->settings[S_CAPACITY];
     const unsigned available = sizeof game->players / sizeof *game->players;
@@ -1281,8 +1317,8 @@ static const signed char DETAIL_RULES[] = {
 static size_t game_details(uint8_t *out, const game_t *g) {
     const uint8_t *s = g->settings;
     put_u32(out + 4, g->id);
-    memcpy(out + 8, s + S_NAME, 16);
-    memcpy(out + 24, s + S_COMMENT, 128);
+    room_name(out + 8, g);
+    room_comment(out + 24, g);
     out[152] = s[S_LOCKED], out[153] = s[S_A7];
     size_t n = 154 + (g->original ? 0 : 12), from = S_RULES; /* struct 0x304, 0x308, 0x30c: zero */
     for (size_t i = 0; i < sizeof DETAIL_RULES - (g->original ? 1 : 0); i++) {
@@ -1314,7 +1350,7 @@ static size_t game_details(uint8_t *out, const game_t *g) {
 static void game_entry(uint8_t *out, const game_t *g) {
     const uint8_t *s = g->settings;
     put_u32(out, g->id);
-    memcpy(out + 4, s + S_NAME, 16);
+    room_name(out + 4, g);
     out[20] = s[S_LOCKED], out[21] = s[S_A7];
     const unsigned round = S_RULES + 2 * g->round_index;
     out[34] = s[round], out[35] = s[round + 1];
@@ -1610,12 +1646,16 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         g->players[0].active = 1;
         memcpy(g->ip, c->ip, 16), memcpy(g->lan, c->lan, 18);
         g->public_port = c->public_port;
-        memcpy(g->settings, plain, g->original ? ORIGINAL_SETTINGS_SIZE : SETTINGS_SIZE);
+        const size_t used = g->original ? ORIGINAL_SETTINGS_SIZE : SETTINGS_SIZE;
+        memcpy(g->settings, plain, used);
+        g->native = plain[used] == NATIVE_MAGIC;
+        g->host_flags = g->native ? plain[used + 1] : 0;
         game_start_round(g, 0);
         if (!room_settings_save(g))
             fprintf(stderr, "lobby %s: cannot save room settings\n", c->peer);
-        printf("lobby %s %s game %u '%.16s' by %s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
-               (char *)plain, c->user->player);
+        printf("lobby %s %s game %u '%.16s' by %s%s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
+               (char *)plain, c->user->player,
+               !g->native ? "" : g->host_flags & NATIVE_STOCK ? ", native, stock rules" : ", native, extras allowed");
         send_u32(c, command + 1, 0);
     } else if (command == 0x4b12 || command == 0x4312) {
         game_t *g = length >= 4 ? game_by_id(get_u32(payload)) : NULL;

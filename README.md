@@ -167,7 +167,8 @@ turning the camera directly. **Network > Online games** lists the other
 players' extras during a game. With **Stock rules in my games** (off by
 default), players of this port play the games you host without them;
 detail distance returns to 100% from the next map. Players on a PSP or in
-PPSSPP have none of these extras.
+PPSSPP have none of these extras. On the included server, a room whose
+host allows extras is listed with " *" after its name.
 
 ## Known issues
 

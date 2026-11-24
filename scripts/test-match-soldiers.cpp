@@ -130,6 +130,31 @@ void check_rules() {
     assert(rules::stock());
     rules::stage(false);
     assert(!rules::stock() && rules::others == 0u);
+
+    // A create request carries the host's rules in its padding; nothing else
+    // the cipher sees changes.
+    psprecomp::Runtime runtime;
+    auto &memory = runtime.memory();
+    psprecomp::AllegrexContext ctx{};
+    constexpr std::uint32_t message = 0x08801000;
+    rules::original_cipher = &unused_original;
+    const auto encipher = [&](std::uint32_t command, std::uint32_t length, std::uint32_t mode) {
+        std::array<std::uint8_t, 0x440> blank{};
+        memory.copy_in(message, blank);
+        memory.store32(message, command);
+        memory.store32(message + 4, length);
+        ctx.set_gpr(5, message);
+        ctx.set_gpr(6, mode);
+        rules::cipher(runtime, ctx);
+        return memory.load32(message + 4);
+    };
+    assert(encipher(0x4310, 310, 0) == 312 && memory.load8(message + 0x24 + 310) == rules::kRoomMagic);
+    assert(memory.load8(message + 0x24 + 311) == (rules::kWideView | rules::kCrouchwalk));
+    rules::stock_setting = true;
+    assert(encipher(0x4b10, 315, 0) == 317 && memory.load8(message + 0x24 + 316) == rules::kStock);
+    rules::stock_setting = false;
+    assert(encipher(0x4b10, 315, 1) == 315 && memory.load8(message + 0x24 + 315) == 0);  // decrypting
+    assert(encipher(0x4320, 24, 0) == 24 && memory.load8(message + 0x24 + 24) == 0);     // a join
     rules::extras = nullptr;
 }
 } // namespace

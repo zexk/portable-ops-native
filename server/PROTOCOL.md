@@ -241,6 +241,16 @@ the room from listings and prevents new joins. The server keeps the room
 record for final match uploads until the host disconnects or creates another
 room.
 
+The native port's host fills two bytes of the create message's padding
+before the cipher runs: `0xe9`, then its rules, `0x80` for stock rules or
+else the extras it has on (`0x08` crouchwalking, `0x10` field of view above
+100%, `0x20` detail distance above 100%, `0x40` mouse camera). That is bytes
+310 and 311 of 4310's 312, 315 and 316 of 4b10's 320; the length does not
+change. The server lists a room whose native host allows extras with " *"
+after its name, cut at a whole character to fit 16 bytes, and with
+"* Extras allowed" after its comment when that fits in 128 bytes. A PSP or
+PPSSPP host leaves the padding zero, and its room is listed as created.
+
 The server remembers each account's last accepted create settings per game
 pool in `room-settings-<id>-po.bin` or `room-settings-<id>-plus.bin` under
 the data directory. The saved template includes the room password and goes

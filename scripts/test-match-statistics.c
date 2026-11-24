@@ -247,6 +247,42 @@ static void test_room_cycle(int pool, int host_peer, int guest_peer) {
     assert(get_u32(reply) == (uint32_t)-506);
 }
 
+/* The native port's host marks the create-game padding with its rules. */
+static void test_native_room(int peer) {
+    const struct {
+        int original;
+        const char *name;
+        uint8_t magic, flags;
+        const char *listed;
+    } cases[] = {
+        {0, "ABCDEFGHIJKLMNOP", NATIVE_MAGIC, 0x08, "ABCDEFGHIJKLM *"}, /* extras allowed, name cut */
+        {1, "FOX", NATIVE_MAGIC, 0, "FOX *"},                           /* none on, still allowed */
+        {0, "FOX", NATIVE_MAGIC, NATIVE_STOCK, "FOX"},                  /* stock rules */
+        {1, "FOX", 0, 0, "FOX"},                                        /* a PSP or PPSSPP host */
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const size_t used = cases[i].original ? ORIGINAL_SETTINGS_SIZE : SETTINGS_SIZE;
+        const size_t padded = cases[i].original ? 312 : 320;
+        uint8_t settings[320] = {0}, entry[58] = {0}, listed[16] = {0}, details[1024] = {0};
+        memcpy(settings, cases[i].name, strlen(cases[i].name));
+        settings[used] = cases[i].magic, settings[used + 1] = cases[i].flags;
+        clients[0].original = cases[i].original;
+        blowfish(settings, padded, 0);
+        assert(send_lobby(&clients[0], peer, cases[i].original ? 0x4310 : 0x4b10, settings, padded) == 0);
+        const game_t *game = game_by_host(clients[0].fd);
+        assert(game && game->native == (cases[i].magic == NATIVE_MAGIC) && game->host_flags == cases[i].flags);
+        memcpy(listed, cases[i].listed, strlen(cases[i].listed));
+        game_entry(entry, game);
+        assert(!memcmp(entry + 4, listed, 16));
+        game_details(details, game);
+        assert(!memcmp(details + 8, listed, 16));
+        assert(!strcmp((char *)details + 24, cases[i].magic && !cases[i].flags ? "* Extras allowed"
+                                             : cases[i].flags == 0x08     ? "* Extras allowed"
+                                                                          : ""));
+        end_games(clients[0].fd);
+    }
+}
+
 int main(void) {
     test_gate_list();
     char directory[] = "/tmp/mpo-match-XXXXXX", path[1200];
@@ -474,6 +510,7 @@ int main(void) {
     match_scores_load();
     const match_score migrated_v4 = host->matches[1].scores[1][MATCH_ALL_RULES];
     assert(migrated_v4.vs_rating == 1408 && !migrated_v4.rounds && !migrated_v4.wins && !migrated_v4.game_score);
+    test_native_room(peers[0]);
     for (int i = 0; i < 2; i++) {
         close(clients[i].fd);
         close(peers[i]);

@@ -149,6 +149,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     // The message appender and the lobby join request's call to it (savempo.hpp),
     // byte for byte the same routine as PO+'s.
     mgs::install_savempo_mark(runtime, {po::at(0x1BF684u), po::at(0x1B86CCu)});
+    mgs::match_rules::install_cipher(runtime, po::at(0x1BF684u) + 0x5E4u);
     mgs::install_camera(runtime, kCamera);
     mgs::world_bridge::install(runtime, po::at(0x2F7060u), kQuickEquip.settings);
     mgs::install_camera_follow(runtime, kCameraUpdate, kOrbitYaw);

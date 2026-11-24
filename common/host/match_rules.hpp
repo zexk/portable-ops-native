@@ -11,6 +11,7 @@
 
 #include "install/user_data.hpp"
 #include "profile.hpp"
+#include "psprecomp/runtime.hpp"
 #include "settings/settings.hpp"
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
@@ -122,6 +123,41 @@ inline void install(bool (*crouch)() = nullptr) {
 }
 
 inline void reset() { save(false); }
+
+// The lobby's message cipher: Blowfish over a message's payload, padded with
+// zeros to whole blocks (a1 the message, a2 0 to encrypt). The same routine in
+// all six builds, 0x5E4 after the u32 appender. A host's create-game message
+// (4310: 310 bytes, 4b10: 315) gets two more in that padding, kRoomMagic and
+// its rules: kStock, or the extras it has on. Our server tags rooms that allow
+// extras; a server that ignores the padding sees the same length.
+constexpr std::uint8_t kRoomMagic = 0xe9u;
+inline psprecomp::Runtime::RecompiledFunction original_cipher = nullptr;
+
+inline void cipher(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
+    auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
+    const std::uint32_t message = ctx.gpr[5];
+    if (ctx.gpr[6] == 0u && memory.contains(message, 0x440u)) {
+        const std::uint32_t command = memory.load32(message), length = memory.load32(message + 4u);
+        if ((command == 0x4310u && length == 310u) || (command == 0x4b10u && length == 315u)) {
+            memory.store8(message + 0x24u + length, kRoomMagic);
+            memory.store8(message + 0x25u + length, stock_setting ? kStock : extras ? extras() : 0u);
+            memory.store32(message + 4u, length + 2u);
+        }
+    }
+    original_cipher(rt, ctx);
+}
+
+inline void install_cipher(psprecomp::Runtime &runtime, std::uint32_t address) {
+    auto &memory = runtime.memory();
+    const auto original = runtime.registered_function(address);
+    if (!memory.contains(address, 8u) || memory.load32(address) != 0x27bdfbd0u ||
+        memory.load32(address + 4u) != 0x2cc20002u || !original || original == &cipher) {
+        std::cout << "[match] lobby cipher not found; hosted rooms carry no rules" << std::endl;
+        return;
+    }
+    original_cipher = original;
+    runtime.register_function(address, &cipher, "mgs_lobby_cipher");
+}
 
 inline void draw() {
 #if defined(PORTABLEKIT_HAS_RENDERER)
