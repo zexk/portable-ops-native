@@ -158,6 +158,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_widescreen(runtime, kWidescreen);
     mgs::fulton::install(runtime);
     mgs::crouchwalking::install(runtime);
+    mgs::match_rules::install(+[] { return mgs::crouchwalking::enabled; });
     mgs::detail_distance::install(runtime, po::at(0x15324u), po::at(0x20D650u), po::at(0x1EA680u));
     mgs::presence::install(runtime, po::at(0x39A20u));
     mgs::discord::install("1572696265886793871");
@@ -264,6 +265,8 @@ const GameProfile &game() {
             },
         .draw_audio_settings = &mgs::sound_levels::draw,
         .reset_audio_settings = &mgs::sound_levels::reset,
+        .draw_network_settings = &mgs::match_rules::draw,
+        .reset_network_settings = &mgs::match_rules::reset,
         .game_settings_screen = +[](bool back) {
             return mgs::voice_language::screen(back) || mgs::fulton_settings::screen(back);
         },

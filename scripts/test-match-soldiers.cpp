@@ -98,10 +98,45 @@ void check_wire() {
     assert(!stamp(std::span(occupied_tag).subspan(kTag), MPO_POP_US));
     assert(!translate(occupied_tag, MPO_POP_JP) && occupied_tag[kType] == 76);
 }
+
+// Extras and the host's stock rules ride above the edition.
+void check_rules() {
+    namespace rules = mgs::match_rules;
+    rules::stage(false);
+    rules::stock_setting = false;
+    rules::extras = +[]() -> std::uint8_t { return rules::kWideView | rules::kCrouchwalk; };
+
+    // A client sends its extras; a receiver in another region still translates.
+    std::array<std::uint8_t, 0xe8> record{};
+    record[kType] = 76;
+    assert(stamp(std::span(record).subspan(kTag), MPO_POP_US, rules::outgoing(false)));
+    assert(record[kTag + 1] == (MPO_POP_US | rules::kWideView | rules::kCrouchwalk));
+    const std::uint8_t flags = record[kTag + 1] & ~kEdition;
+    assert(translate(record, MPO_POP_JP) && record[kType] == kGeneric);
+    rules::received(flags);
+    assert(rules::others == (rules::kWideView | rules::kCrouchwalk) && !rules::stock());
+
+    // A host with stock rules sends only kStock and plays without extras;
+    // a client never sends kStock, whatever its own setting.
+    rules::stock_setting = true;
+    assert(rules::outgoing(true) == rules::kStock && rules::stock());
+    assert(!(rules::outgoing(false) & rules::kStock) && !rules::stock());
+
+    // The host's kStock turns a client's extras off for the whole game.
+    rules::stock_setting = false;
+    rules::received(rules::kStock);
+    assert(rules::stock() && rules::outgoing(false) == 0u);
+    rules::stage(true);
+    assert(rules::stock());
+    rules::stage(false);
+    assert(!rules::stock() && rules::others == 0u);
+    rules::extras = nullptr;
+}
 } // namespace
 
 int main(int argc, char **argv) {
     check_wire();
+    check_rules();
     for (int i = 1; i < argc; ++i) {
         const auto filename = std::filesystem::path(argv[i]).filename().string();
         const bool plus = filename.starts_with("pop");

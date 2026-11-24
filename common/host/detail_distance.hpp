@@ -12,6 +12,7 @@
 
 #include "guest_wrap.hpp"
 #include "camera.hpp"
+#include "match_rules.hpp"
 #include "psprecomp/runtime.hpp"
 #include "settings/settings.hpp"
 
@@ -27,9 +28,14 @@ inline GuestWrap handler;
 inline std::uint32_t table = 0;        // guest address of the count
 inline std::uint32_t shadow_fade = 0;  // guest address of the fade start, then its end
 
+// A host's stock rules keep the game's own distance.
+inline std::uint32_t percent() {
+    return match_rules::stock() ? 100u : portablekit::settings::current().detail_distance_percent;
+}
+
 inline void scale_shadow(psprecomp::GuestMemory &memory) {
     if (!shadow_fade) return;
-    const float percent = static_cast<float>(portablekit::settings::current().detail_distance_percent);
+    const float percent = static_cast<float>(detail_distance::percent());
     memory.store32(shadow_fade, std::bit_cast<std::uint32_t>(50.0f * percent));
     memory.store32(shadow_fade + 4u, std::bit_cast<std::uint32_t>(100.0f * percent));
 }
@@ -87,7 +93,7 @@ inline void register_lod(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContex
     for (std::uint32_t i = 0; i < kRecords * 2; ++i)
         before[i] = memory.load32(table + 4u + (i / 2) * kStride + 12u + (i % 2) * 4u);
     handler.around(rt, ctx, [before](psprecomp::Runtime &r, std::uint32_t) {
-        const std::uint32_t percent = portablekit::settings::current().detail_distance_percent;
+        const std::uint32_t percent = detail_distance::percent();
         auto &mem = r.memory();
         // Foot shadows fade from 5000 to 10000 units from the camera (the two
         // floats are literals of their update, 0x14F70C, alone); the fade ends

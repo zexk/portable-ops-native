@@ -15,6 +15,7 @@
 // The player's FOV percentage scales view width and height without changing
 // relative aim zoom or the interface. 100% leaves the original view intact.
 
+#include "match_rules.hpp"
 #include "psprecomp/runtime.hpp"
 #include "settings/settings.hpp"
 
@@ -43,7 +44,8 @@ inline void build_view(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext 
     const std::uint32_t view = ctx.gpr[4];
     constexpr float kPspAspect = 480.0f / 272.0f;
     const float aspect = widescreen_state.aspect;
-    const float fov = static_cast<float>(portablekit::settings::current().fov_percent) / 100.0f;
+    const float wanted = static_cast<float>(portablekit::settings::current().fov_percent) / 100.0f;
+    const float fov = match_rules::stock() ? std::min(wanted, 1.0f) : wanted;
     if ((aspect == kPspAspect && fov == 1.0f) ||
         memory.load32(view + 0x1b0u) != 480u || memory.load32(view + 0x1b4u) != 272u) {
         widescreen_state.build_view(rt, ctx);

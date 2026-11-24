@@ -215,6 +215,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::recruitment::install();
 #endif
     mgs::cyber_local::install();
+    mgs::match_rules::install();
     // Shadow constants are discovered separately in each US stage module.
     mgs::detail_distance::install(runtime, kBase + kRelease.register_lod, kBase + kRelease.lod_table, 0u);
     // The bank pointer is the word after the globals' two; the return word is var 0x3E4.
@@ -298,6 +299,8 @@ const GameProfile &game() {
             },
         .draw_audio_settings = &mgs::sound_levels::draw,
         .reset_audio_settings = &mgs::sound_levels::reset,
+        .draw_network_settings = &mgs::match_rules::draw,
+        .reset_network_settings = &mgs::match_rules::reset,
         .game_settings_screen = +[](bool back) {
             return mgs::roster_import::screen(back) || mgs::voice_language::screen(back);
         },

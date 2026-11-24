@@ -8,6 +8,7 @@
 #include "fulton_visuals.hpp"
 #include "guest_wrap.hpp"
 #include "install/user_data.hpp"
+#include "match_rules.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -292,7 +293,8 @@ inline void crouch_decision(psprecomp::CorpusRuntime &corpus, Context &ctx) {
     auto &memory = runtime.memory();
     if (inner) { inner = false; original(corpus, ctx); return; }
     const auto player = ctx.gpr[4], work = ctx.gpr[5];
-    if (!enabled || !memory.contains(player, 0xc00) || !memory.contains(work, 0x90) ||
+    // A host's stock rules: the game's own crouch; move() hands the motion back.
+    if (!enabled || match_rules::stock() || !memory.contains(player, 0xc00) || !memory.contains(work, 0x90) ||
         memory.load32(po::at(0x2f7060u)) != player) { original(corpus, ctx); return; }
     owner = player; state = work;
     portablekit::hle_extension::call_guest(ctx, po::at(0xb2024u), {player},
@@ -346,7 +348,8 @@ inline void move(psprecomp::CorpusRuntime &corpus, Context &ctx) {
     // The motion helper is a local goto inside this generated unit. Hook
     // the dispatched state component, only for its movement phase (0x20).
     if (ctx.gpr[6] != 0x20u) { movement.original(corpus, ctx); return; }
-    if (ctx.gpr[4] != owner || !owns(memory) || !memory.contains(state, 0x38) || memory.load32(state + 0x34) != idle) {
+    if (match_rules::stock() || ctx.gpr[4] != owner || !owns(memory) || !memory.contains(state, 0x38) ||
+        memory.load32(state + 0x34) != idle) {
         if (ctx.gpr[4] == owner) restore(memory);
         movement.original(corpus, ctx);
         return;

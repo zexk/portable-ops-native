@@ -16,6 +16,7 @@
 #include "analog_stalk.hpp"
 #include "camera/camera_input.hpp"
 #include "guest_wrap.hpp"
+#include "match_rules.hpp"
 #include "portablekit/hle_extension.hpp"
 #include "profile.hpp"
 #include "settings/settings.hpp"
@@ -132,8 +133,10 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // a mouse at a full tilt's speed, and the orbit's carried-over turn made
     // it lag (#7). <prefix>_MOUSE_VIA_STICK keeps the stick path.
     // First-person look has no orbit: there the mouse turns through the stick.
+    // A host's stock rules send it through the stick too.
     static const bool via_stick = portablekit::hle_extension::env("MOUSE_VIA_STICK") != nullptr;
-    const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick && !look;
+    const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick && !look && !match_rules::stock();
+    if (direct_yaw && mouse.yaw_degrees != 0.0f) match_rules::mouse_turn();
     float orbit_degrees = direct_yaw ? mouse.yaw_degrees : 0.0f;
     // The stick turns the third-person camera through the camera stick, up to
     // the most it takes in a frame; what Camera speed asks beyond that turns

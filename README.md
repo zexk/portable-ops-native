@@ -161,6 +161,14 @@ MGSPOP_ONLINE_SERVER=127.0.0.1:8080 ./PortableOpsPlusNative
 Server setup: [build notes](docs/BUILDING.md#private-server).
 Protocol: [server/PROTOCOL.md](server/PROTOCOL.md).
 
+Players of this port tell each other which extras they have on:
+crouchwalking, a field of view or detail distance above 100%, and the mouse
+turning the camera directly. **Network > Online games** lists the other
+players' extras during a game. With **Stock rules in my games** (off by
+default), players of this port play the games you host without them;
+detail distance returns to 100% from the next map. Players on a PSP or in
+PPSSPP have none of these extras.
+
 ## Known issues
 
 - Peace Walker features and multiplayer are experimental.

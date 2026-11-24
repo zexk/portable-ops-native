@@ -9,6 +9,12 @@
   its own degrees, without the stick's speed limit or its lag.
   `MGSPO_MOUSE_VIA_STICK=1` restores the old path.
 - Radar: its rim and noise ring are drawn again (2D lines were dropped).
+- **Stock rules in my games** (Network > Online games, off by default):
+  players of this port play the games you host without crouchwalking, a
+  field of view or detail distance above 100%, or the direct mouse camera.
+  The same page lists the extras the other players in your game have on.
+  Players still on 0.1.0-rc2 skip region translation for a player who has
+  extras on.
 - Frame interpolation: moving HUD and menu elements no longer overshoot and
   snap back with Prediction, and a scrolling list's letters no longer slide
   across it or overlap the row leaving it.

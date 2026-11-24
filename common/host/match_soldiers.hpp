@@ -2,28 +2,32 @@
 
 #include "camera.hpp"
 #include "kernel/kernel.hpp"
+#include "match_rules.hpp"
 #include "soldier_types.h"
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <optional>
 #include <span>
 
 namespace mgs::match_soldiers {
 
 constexpr unsigned kType = 4, kTag = 0x21;
-constexpr std::uint8_t kMagic = 0xe9;
+constexpr std::uint8_t kMagic = 0xe9, kEdition = 0x07;
 constexpr std::uint32_t kGeneric = 20;
 
-inline bool stamp(std::span<std::uint8_t> fields, mpo_release edition) {
+// The magic, then the edition in the low three bits and match_rules' flags
+// above them. Releases up to 0.1.0-rc2 read a flagged stamp as no stamp.
+inline bool stamp(std::span<std::uint8_t> fields, mpo_release edition, std::uint8_t flags = 0) {
     if (fields[0] || fields[1] || edition < MPO_PO_US || edition > MPO_POP_EU) return false;
     fields[0] = kMagic;
-    fields[1] = static_cast<std::uint8_t>(edition);
+    fields[1] = static_cast<std::uint8_t>(edition | (flags & ~kEdition));
     return true;
 }
 
 inline bool translate(std::span<std::uint8_t> record, mpo_release target) {
-    const auto source = static_cast<mpo_release>(record[kTag + 1]);
+    const auto source = static_cast<mpo_release>(record[kTag + 1] & kEdition);
     if (record[kTag] != kMagic || source < MPO_PO_US || source > MPO_POP_EU) return false;
     record[kTag] = record[kTag + 1] = 0;
     if (source == target) return true;
@@ -123,7 +127,8 @@ inline void compress(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &c
             std::array<std::uint8_t, 0xe8> bytes{};
             auto record = std::span(bytes).first(size);
             memory.copy_out(source, record);
-            if (stamp(record.subspan(kTag), edition)) {
+            // Only a client sends its record as 0x81.
+            if (stamp(record.subspan(kTag), edition, match_rules::outgoing(false))) {
                 memory.copy_in(scratch, record);
                 ctx.set_gpr(4, scratch);
             }
@@ -141,7 +146,9 @@ inline void publish(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ct
             memory.contains(source, 3)) {
             std::array<std::uint8_t, 3> fields{};
             memory.copy_out(source, fields);
-            if (stamp(fields, edition)) {
+            // Only the host publishes its own record (PO US 1.02 n01 +0x87B0,
+            // past the hosting check); a client sends it as 0x81.
+            if (stamp(fields, edition, match_rules::outgoing(true))) {
                 memory.copy_in(scratch + 0x100, fields);
                 ctx.set_gpr(7, scratch + 0x100);
             }
@@ -159,7 +166,9 @@ inline void apply(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx)
         if (memory.contains(source, 0x24) && memory.load8(source + kTag) == kMagic) {
             std::array<std::uint8_t, 0x24> record{};
             memory.copy_out(source, record);
+            const std::uint8_t flags = record[kTag + 1] & ~kEdition;
             if (translate(record, edition)) {
+                match_rules::received(flags);
                 memory.copy_in(source + kType, std::span(record).subspan(kType, 4));
                 memory.store8(source + kTag, 0);
                 memory.store8(source + kTag + 1, 0);
@@ -174,8 +183,9 @@ inline void module_ready(psprecomp::Runtime &runtime, std::string_view name, std
     if (name != "mgp_stage") return;
     sites = {};
     edition = mpo_release_from_disc(portablekit::game().disc_id);
-    if (edition == MPO_RELEASE_UNKNOWN) return;
-    const auto found = find_sites(base, code, edition >= MPO_POP_US);
+    const auto found =
+        edition == MPO_RELEASE_UNKNOWN ? std::nullopt : find_sites(base, code, edition >= MPO_POP_US);
+    match_rules::stage(found.has_value());
     if (!found) return;
 
     using Function = psprecomp::Runtime::RecompiledFunction;
