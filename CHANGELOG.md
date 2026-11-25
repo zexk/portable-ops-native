@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save
+  reports the save's serial, and one at or below the last means an older
+  save was put back. Player info and the PLUS leaderboards show the count.
 - **Rumble** (Game tab, off by default): the controller vibrates when you
   lose life, harder the more you lose, pulses with each of your shots, and
   vibrates when a CQC throw starts. Not yet tried with a controller in

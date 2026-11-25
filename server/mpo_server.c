@@ -108,6 +108,10 @@ static void put_u32(uint8_t *p, uint32_t v) {
     p[0] = v >> 24, p[1] = v >> 16, p[2] = v >> 8, p[3] = v;
 }
 
+static void put_u16(uint8_t *p, uint16_t v) {
+    p[0] = v >> 8, p[1] = v;
+}
+
 static uint32_t get_u32(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
 }
@@ -409,6 +413,8 @@ typedef struct {
     cyber_score cyber[2][CYBER_SCORE_BUCKETS];
     match_history matches[2];  /* ORIGINAL and + pools */
     uint32_t player_lists[PLAYER_LISTS][PLAYER_LIST_MAX];
+    uint32_t save_serial;   /* PO+ save serial last reported (4702) plus one; 0 for none */
+    uint32_t data_reloads;  /* reports at or below the one before: an older save put back */
     int deleted;  /* by its owner; kept while connections may point at it */
 } user_t;
 
@@ -671,6 +677,59 @@ static int player_lists_save(void) {
     if (ok) ok = replace_file(part, path);
     if (!ok) remove(part);
     return ok;
+}
+
+/* PO+ sends 4702 with its save serial (link variable 0x2AFC): a new game
+ * zeroes it, the lobby raises it by one before each save and sends it once
+ * that save is written. A serial at or below the last one received means an
+ * older save was put back, which the player record shows as Data Reload. */
+static int save_serials_save(void) {
+    char path[1200], part[1210];
+    snprintf(path, sizeof path, "%s/save-serials.bin", data_dir);
+    snprintf(part, sizeof part, "%s.part", path);
+    FILE *f = fopen(part, "wb");
+    if (!f) return 0;
+    int ok = fwrite("MSS\1", 4, 1, f) == 1;
+    for (int i = 0; i < user_count && ok; i++) {
+        const user_t *user = users[i];
+        if (!user->save_serial) continue;
+        uint8_t row[12];
+        put_le32(row, user->id);
+        put_le32(row + 4, user->save_serial);
+        put_le32(row + 8, user->data_reloads);
+        ok = fwrite(row, sizeof row, 1, f) == 1;
+    }
+    if (fclose(f)) ok = 0;
+    if (ok) ok = replace_file(part, path);
+    if (!ok) remove(part);
+    return ok;
+}
+
+static void save_serials_load(void) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/save-serials.bin", data_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f && errno == ENOENT) return;
+    if (!f) die(path);
+    uint8_t header[4], row[12];
+    int ok = fread(header, sizeof header, 1, f) == 1 && !memcmp(header, "MSS\1", 4);
+    size_t n;
+    while (ok && (n = fread(row, 1, sizeof row, f)) != 0) {
+        if (n != sizeof row) {
+            ok = 0;
+            break;
+        }
+        user_t *user = user_by_id(get_le32(row));
+        if (!user) continue;
+        user->save_serial = get_le32(row + 4);
+        user->data_reloads = get_le32(row + 8);
+    }
+    if (ferror(f)) ok = 0;
+    fclose(f);
+    if (!ok) {
+        fprintf(stderr, "invalid save serials in %s\n", path);
+        stop();
+    }
 }
 
 static void player_lists_load(void) {
@@ -1132,6 +1191,11 @@ static void player_record(uint8_t *out, const user_t *user, int original, int fu
     put_fixed(out + 4, user->player, 16);
     put_fixed(out + 24, "emblem", 16);
     put_u32(out + 48, user->matches[!original].scores[MATCH_TOTAL][MATCH_ALL_RULES].vs_rating);
+    /* PLUS tail (five u32, two u16, u8) after the blocks: its second u16 is
+     * Data Reload (4901 byte 434, 4903 byte 86). */
+    if (!original)
+        put_u16(out + PROFILE_BLOCK_OFFSET + (full ? PROFILE_LARGE + PROFILE_SMALL : 0) + 22,
+                (uint16_t)(user->data_reloads < UINT16_MAX ? user->data_reloads : UINT16_MAX));
     if (!own) return;
     uint8_t *lists = out + PROFILE_BLOCK_OFFSET;
     if (full) {
@@ -1613,6 +1677,13 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         }
         send_u32(c, 0x4701, 0);
     } else if (command == 0x4702) {
+        if (c->user && length >= 2) {
+            const uint32_t serial = (uint32_t)payload[0] << 8 | payload[1];
+            user_t *user = c->user;
+            if (user->save_serial && serial < user->save_serial) user->data_reloads++;
+            user->save_serial = serial + 1;
+            if (!save_serials_save()) fprintf(stderr, "save-serials.bin: cannot write\n");
+        }
         send_u32(c, 0x4703, 0);
     } else if (command == 0x4b00 || command == 0x4300) {
         /* u32 result, then games (one 4b02 each here; the client reads
@@ -3283,9 +3354,9 @@ static void match_rankings(client_t *c, int plus, const char *form, uint32_t now
             name[j] = ch >= 32 && ch != 127 ? (char)ch : '?';
         }
         const int wrote = plus ?
-            snprintf(text + n, sizeof text - n, "%u,%u,%s,%u,%u,%u,%u,%" PRId32 ",0,%u,0,0\n",
+            snprintf(text + n, sizeof text - n, "%u,%u,%s,%u,%u,%u,%u,%" PRId32 ",0,%u,%u,0\n",
                      i + 1, rank->user->id, name, m->kills, m->deaths, m->white_flags, m->fulton,
-                     m->game_score, m->vs_rating) :
+                     m->game_score, m->vs_rating, rank->user->data_reloads) :
             snprintf(text + n, sizeof text - n, "%u,%u,%s,%u,%u,0,%" PRId32 ",0,%u\n",
                      i + 1, rank->user->id, name, m->kills, m->deaths, m->game_score, m->vs_rating);
         if (wrote < 0 || (size_t)wrote >= sizeof text - n) break;
@@ -3458,6 +3529,7 @@ int main(int argc, char **argv) {
     make_dirs(data_dir);
     load_accounts();
     player_lists_load();
+    save_serials_load();
     match_scores_load();
     trades_load();
     if (positionals) {
@@ -3595,6 +3667,7 @@ int mpo_local_open(const char *dir, const char *game, unsigned short *web_port) 
     make_dirs(data_dir);
     load_accounts();
     player_lists_load();
+    save_serials_load();
     match_scores_load();
     trades_load();
     cyber_load();

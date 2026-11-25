@@ -146,7 +146,7 @@ against a known password.
 | 4112 / 4113 | C→S / S→C | 32-byte profile block / u32 result |
 | 4700 | C→S | 22 bytes: u16 public UDP port, LAN address[16], u16 LAN UDP port, u16 NAT flags |
 | 4701 | S→C | u32 0 |
-| 4702 | C→S | u16 status (2, 3 seen) |
+| 4702 | C→S | PO+: u16 save serial, big-endian: link variable `0x2AFC`, zeroed by a new game, raised by one before each lobby save and sent once that save is written (2, 3 seen) |
 | 4703 | S→C | u32 0 |
 | 4b00 | C→S | game list request (sent at 0x13aa98) |
 | 4b01 | S→C | u32 result, 0 starts the list (0x13ab34) |
@@ -296,8 +296,12 @@ The Vs. Rating board uses the latest rating in
 the host upload for the selected period and rule. Its u32 wire field is
 at byte `0x7C` in ORIGINAL and `0x80` in PLUS. Older saved statistics
 show zero until the next matching upload supplies a rating. PLUS also
-shows Fulton and Whiteflag credits from those uploads. Data Reload
-stays zero pending a verified way to count restored saves.
+shows Fulton and Whiteflag credits from those uploads. Data Reload counts
+the `4702` serials at or below the previous one from the same account: an
+older save put back (a new game counts too). The server keeps the last
+serial and the count in `save-serials.bin` and sends the count in the PLUS
+tail of player records (`4901` byte 434, `4903` byte 86) and in field 8 of
+PLUS leaderboard rows. The original server's own rule is not known.
 | text/online_faq_us_en.txt | | FAQ |
 | advertise/lobby%02d_img.html | | lobby banner image |
 
