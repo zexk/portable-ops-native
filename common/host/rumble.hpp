@@ -1,13 +1,21 @@
 #pragma once
 
 // Game > Rumble (off by default): the controller vibrates when the player
-// loses life, harder the more is lost, and when a CQC throw starts.
+// loses life, harder the more is lost, pulses with each of the player's
+// shots, and vibrates when a CQC throw starts.
 //
 // Life: the controlled player's actor keeps its life and maximum as signed
 // halfwords at at.life and at.life + 2 (PO 0xBC0, PO+ 0xBEC, every release).
 // frame() reads them once per game frame and rumbles on a fall, so shots,
 // explosions and blows all count. A new actor or a new maximum starts over
 // without rumbling.
+//
+// Shots: the engine's round use (PO US 0x8E090, PO+ US 0x988CC) takes a
+// round from the weapon's magazine and copies the rounds left into the
+// control settings, 4 bytes after the equipped weapon's id (PO +0x770, PO+
+// +0x7DC, every release), which equipping sets and unequipping zeroes; the
+// HUD shows that count. frame() pulses when it falls under the same weapon,
+// so a reload or a weapon change does not.
 //
 // Throw: an actor message to the controlled player, seen in PO+ US 1.01: 0x15
 // with the CQC pair's id when a throw starts (0x15 with 0 ends it). The
@@ -41,6 +49,8 @@ struct Addresses {
     std::uint32_t message;  // (handle low, handle high, message, argument): an actor message
     std::uint32_t player;   // pointer to the controlled player's actor
     std::uint32_t life;     // the actor's life; its maximum follows
+    std::uint32_t settings; // pointer to the control settings
+    std::uint32_t weapon;   // their equipped weapon id; the rounds loaded follow 4 bytes on
 };
 
 inline constexpr std::uint32_t kThrow = 0x15u;
@@ -53,6 +63,7 @@ inline bool loaded = false;
 struct Seen {
     std::uint32_t player = 0u;
     int life = 0, max = 0;
+    std::uint16_t weapon = 0u, loaded = 0u;
 };
 inline Seen seen{};
 
@@ -105,12 +116,20 @@ inline void on_message(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext 
 }
 
 // Once per game frame (camera_frame). A quarter of the maximum or more lost
-// at once rumbles at full strength.
+// at once rumbles at full strength; a hit in the same frame as a shot wins.
 inline void frame(psprecomp::Runtime &runtime) {
     auto &memory = runtime.memory();
+    const std::uint32_t settings = at.settings != 0u ? memory.load32(at.settings) : 0u;
+    if (settings != 0u && memory.contains(settings + at.weapon, 6u)) {
+        const std::uint16_t weapon = memory.load16(settings + at.weapon);
+        const std::uint16_t loaded = memory.load16(settings + at.weapon + 4u);
+        if (enabled && weapon != 0u && weapon == seen.weapon && loaded < seen.loaded) play(0x3000u, 0x9000u, 70u);
+        seen.weapon = weapon;
+        seen.loaded = loaded;
+    }
     const std::uint32_t player = at.player != 0u ? memory.load32(at.player) : 0u;
     if (player == 0u || !memory.contains(player + at.life, 4u)) {
-        seen = {};
+        seen.player = 0u;
         return;
     }
     const int life = static_cast<std::int16_t>(memory.load16(player + at.life));
@@ -120,7 +139,9 @@ inline void frame(psprecomp::Runtime &runtime) {
         play(static_cast<std::uint16_t>(0x4000 + share * 0xBFFF), static_cast<std::uint16_t>(0x8000 + share * 0x7FFF),
              static_cast<std::uint32_t>(150.0f + share * 250.0f));
     }
-    seen = {player, life, max};
+    seen.player = player;
+    seen.life = life;
+    seen.max = max;
 }
 
 inline void install(psprecomp::Runtime &runtime, const Addresses &addresses) {
@@ -144,7 +165,7 @@ inline void draw() {
     load();
     if (portablekit::ui::toggle_row(
             "Rumble", enabled,
-            {false, "", "The controller vibrates when you lose life, harder the more you lose, and when a CQC throw starts."})) {
+            {false, "", "The controller vibrates when you lose life, harder the more you lose, pulses with each of your shots, and vibrates when a CQC throw starts."})) {
         enabled = !enabled;
         save();
     }

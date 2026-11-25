@@ -7,7 +7,7 @@ ULUS-10202 1.02 ELF offsets (guest address = ELF + `0x08804000`).
 
 ## Rumble
 
-Built for two events (`common/host/rumble.hpp`, Game > Rumble, off by
+Built for three events (`common/host/rumble.hpp`, Game > Rumble, off by
 default), each rumbling every open gamepad under SDL's joystick lock:
 
 - **Life lost.** The controlled player's actor keeps its life and maximum
@@ -17,6 +17,15 @@ default), each rumbling every open gamepad under SDL's joystick lock:
   when a quarter of the maximum or more goes at once. A new actor or a new maximum starts over
   without rumbling. Shots, explosions, falls and blows all count, so the
   `0x80003` a soldier's hitting shot sends the player is not needed.
+- **The player's shots.** The engine's round use (PO US `0x8E090`, PO+ US
+  `0x98824`, found by shape in the other releases) takes a round from the
+  magazine and copies the rounds loaded into the control settings, 4 bytes
+  after the equipped weapon's id (PO `+0x770`, PO+ `+0x7DC`, every release);
+  equipping sets the id and unequipping zeroes it. Once per game frame the
+  port pulses for 70 ms when that count falls under the same id, so a
+  reload or a weapon change does not. Weapons without a magazine (thrown
+  ones) leave the count alone and do not pulse. When a hit lands in the
+  same frame, the hit's rumble wins.
 - **CQC throw start.** An actor message to the controlled player through
   the engine's message call (PO US `0x3ADB4`, PO+ US `0x428E8`, found by
   shape in the other releases), which the port wraps. In PO+ US 1.01 a
@@ -24,15 +33,16 @@ default), each rumbling every open gamepad under SDL's joystick lock:
   and 0); PO is assumed to send the same. 120 ms.
 
 Headless boots read life 120 of 120 at PO US `st01t2` and 180 of 180 at PO+
-US `trneko0100`. The per-frame read runs at the flip, which a headless run
-never reaches, so the rumble itself is untested.
+US `trneko0100`, and the control settings with no weapon equipped (id 0)
+there. The per-frame read runs at the flip, which a headless run never
+reaches, so the rumble itself is untested.
 
 The player's handler (PO+ `trneko0100 +0x40404`) passes other messages on to
 its action system; the engine's action setter (`0xCB58C`: actor index in
 `a0`, action numbers through `t3`, ended by -1; 733 of its 793 direct
 callers pass a constant first action) remains the way to classify the
-player's own actions. Next: try both events with a controller, then the
-player's own shots.
+player's own actions. Next: try all three with a controller, in both
+games.
 
 ## Controller prompts
 

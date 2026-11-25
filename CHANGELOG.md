@@ -3,8 +3,9 @@
 ## Unreleased
 
 - **Rumble** (Game tab, off by default): the controller vibrates when you
-  lose life, harder the more you lose, and when a CQC throw starts. Not yet
-  tried with a controller in hand.
+  lose life, harder the more you lose, pulses with each of your shots, and
+  vibrates when a CQC throw starts. Not yet tried with a controller in
+  hand.
 - Accept PPSSPP texture packs using the legacy `quick` hash, including
   packs that omit the hash setting. Match their texture keys at runtime
   and show the correct hash name in the import screen.
