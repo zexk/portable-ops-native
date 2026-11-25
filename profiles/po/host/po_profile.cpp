@@ -24,6 +24,7 @@
 #include "profile.hpp"
 #include "quick_equip.hpp"
 #include "recruitment.hpp"
+#include "rumble.hpp"
 #include "savempo.hpp"
 #include "settings_defaults.hpp"
 #include "sound_levels.hpp"
@@ -164,6 +165,8 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::presence::install(runtime, po::at(0x39A20u));
     mgs::discord::install("1572696265886793871");
     mgs::quick_equip::install(runtime, kQuickEquip);
+    // The engine's actor message call (rumble.hpp).
+    mgs::rumble::install(runtime, {po::at(0x3ADB4u), kQuickEquip.player});
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::other_saves::install();
     mgs::voice_language::install(runtime);
@@ -244,6 +247,7 @@ const GameProfile &game() {
                 mgs::boot_skip::draw();
                 mgs::analog_stalk::draw();
                 mgs::quick_equip::draw();
+                mgs::rumble::draw();
                 mgs::difficulty::draw();
                 mgs::other_saves::draw();
                 mgs::recruitment::draw();
@@ -256,6 +260,7 @@ const GameProfile &game() {
                 mgs::boot_skip::reset();
                 mgs::analog_stalk::reset();
                 mgs::quick_equip::reset();
+                mgs::rumble::reset();
                 mgs::difficulty::reset();
                 mgs::other_saves::reset();
                 mgs::recruitment::reset();

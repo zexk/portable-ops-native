@@ -20,6 +20,7 @@
 #include "quick_equip.hpp"
 #include "recruitment.hpp"
 #include "roster_import.hpp"
+#include "rumble.hpp"
 #include "profile.hpp"
 #include "savempo.hpp"
 #include "settings_defaults.hpp"
@@ -139,6 +140,16 @@ constexpr mgs::quick_equip::Addresses kQuickEquip{
     kBase + 0x9F74Cu, kBase + 0xB76A4u, kBase + 0xF53Cu,   0x17Au,            8u};
 #endif
 
+// The engine's actor message call (rumble.hpp), US 0x428E8; EU and JP found
+// by its instruction shape, beside each release's actor code.
+#if defined(MGS_REGION_EU)
+constexpr std::uint32_t kRumbleMessage = kBase + 0x43430u;
+#elif defined(MGS_REGION_JP)
+constexpr std::uint32_t kRumbleMessage = kBase + 0x42880u;
+#else
+constexpr std::uint32_t kRumbleMessage = kBase + 0x428E8u;
+#endif
+
 constexpr mgs::SaveMpoMark kSaveMpoMark{kBase + kRelease.append_u32, kBase + kRelease.join_return};
 
 // Live and snapshot link-bank pointers are the first two engine globals.
@@ -207,6 +218,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::discord::install("1572696625606823976");
     mgs::quick_equip::install(runtime, kQuickEquip);
+    mgs::rumble::install(runtime, {kRumbleMessage, kQuickEquip.player});
     mgs::world_bridge::install(runtime, kQuickEquip.player, kQuickEquip.settings);
     mgs::voice_language::install(runtime);
     mgs::roster_import::install_donor(kPortableOpsSaveFolders[0].game_name);
@@ -280,6 +292,7 @@ const GameProfile &game() {
                 mgs::boot_skip::draw();
                 mgs::analog_stalk::draw();
                 mgs::quick_equip::draw();
+                mgs::rumble::draw();
                 mgs::difficulty::draw();
                 mgs::discord::draw();
                 mgs::recruitment::draw();
@@ -291,6 +304,7 @@ const GameProfile &game() {
                 mgs::boot_skip::reset();
                 mgs::analog_stalk::reset();
                 mgs::quick_equip::reset();
+                mgs::rumble::reset();
                 mgs::difficulty::reset();
                 mgs::discord::reset();
                 mgs::recruitment::reset();

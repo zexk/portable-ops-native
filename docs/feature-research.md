@@ -7,14 +7,25 @@ ULUS-10202 1.02 ELF offsets (guest address = ELF + `0x08804000`).
 
 ## Rumble
 
-The renderer exposes its selected controller (`VulkanRenderer::gamepad()`),
-with hot-plug handled; nothing maps game events to it yet. The engine's
+Built for two events (`common/host/rumble.hpp`, Game > Rumble, off by
+default): both are actor messages to the controlled player, sent through
+the engine's message call (PO US `0x3ADB4`, PO+ US `0x428E8`, found by shape
+in the other releases), which the port wraps. In PO+ US 1.01 a soldier's
+shot that hits sends the player `0x80003`, and a CQC throw starts with `0x15`
+carrying the CQC pair's id (it ends with `0x15` and 0). PO is assumed to
+send the same. Each event rumbles every open gamepad under SDL's joystick
+lock (220 ms for a hit, 120 ms for a throw).
+
+The player's handler (PO+ `trneko0100 +0x40404`) passes these on to its
+action system, so what other messages mean (falls, explosions, CQC taken
+from a soldier, the player's own shots) is not decoded yet; the engine's
 action setter (`0xCB58C`: actor index in `a0`, action numbers through `t3`,
-ended by -1) is the starting point: 733 of its 793 direct callers pass a
-constant first action. Frequency alone does not tell a shot from holding an
-aim, so events need live correlation. Next: classify the callers for damage,
-projectile creation and CQC transitions; rumble only on confirmed event
-boundaries, stop when paused or disconnected, keep it optional.
+ended by -1; 733 of its 793 direct callers pass a constant first action)
+remains the way to classify the player's own actions. A hit is not read
+from LIFE: the soldier record's `+0x24` held 200 against a `+0x28` of 180 at
+a PO+ mission's start, and where the HUD's gauge reads the mission's life
+is not traced. Next: try both events with a controller, then add the
+player's shots and explosions once live correlation names them.
 
 ## Controller prompts
 
