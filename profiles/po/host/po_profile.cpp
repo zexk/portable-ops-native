@@ -165,8 +165,8 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::presence::install(runtime, po::at(0x39A20u));
     mgs::discord::install("1572696265886793871");
     mgs::quick_equip::install(runtime, kQuickEquip);
-    // The engine's actor message call (rumble.hpp).
-    mgs::rumble::install(runtime, {po::at(0x3ADB4u), kQuickEquip.player});
+    // The engine's actor message call and the player's life (rumble.hpp).
+    mgs::rumble::install(runtime, {po::at(0x3ADB4u), kQuickEquip.player, 0xBC0u});
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::other_saves::install();
     mgs::voice_language::install(runtime);

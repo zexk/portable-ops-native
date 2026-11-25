@@ -8,24 +8,31 @@ ULUS-10202 1.02 ELF offsets (guest address = ELF + `0x08804000`).
 ## Rumble
 
 Built for two events (`common/host/rumble.hpp`, Game > Rumble, off by
-default): both are actor messages to the controlled player, sent through
-the engine's message call (PO US `0x3ADB4`, PO+ US `0x428E8`, found by shape
-in the other releases), which the port wraps. In PO+ US 1.01 a soldier's
-shot that hits sends the player `0x80003`, and a CQC throw starts with `0x15`
-carrying the CQC pair's id (it ends with `0x15` and 0). PO is assumed to
-send the same. Each event rumbles every open gamepad under SDL's joystick
-lock (220 ms for a hit, 120 ms for a throw).
+default), each rumbling every open gamepad under SDL's joystick lock:
 
-The player's handler (PO+ `trneko0100 +0x40404`) passes these on to its
-action system, so what other messages mean (falls, explosions, CQC taken
-from a soldier, the player's own shots) is not decoded yet; the engine's
-action setter (`0xCB58C`: actor index in `a0`, action numbers through `t3`,
-ended by -1; 733 of its 793 direct callers pass a constant first action)
-remains the way to classify the player's own actions. A hit is not read
-from LIFE: the soldier record's `+0x24` held 200 against a `+0x28` of 180 at
-a PO+ mission's start, and where the HUD's gauge reads the mission's life
-is not traced. Next: try both events with a controller, then add the
-player's shots and explosions once live correlation names them.
+- **Life lost.** The controlled player's actor keeps its life and maximum
+  as signed halfwords at `+0xBC0` in PO and `+0xBEC` in PO+, every release.
+  Once per game frame the port compares life with the frame before; a fall
+  rumbles from a quarter strength for 150 ms up to full strength for 400 ms
+  when a quarter of the maximum or more goes at once. A new actor or a new maximum starts over
+  without rumbling. Shots, explosions, falls and blows all count, so the
+  `0x80003` a soldier's hitting shot sends the player is not needed.
+- **CQC throw start.** An actor message to the controlled player through
+  the engine's message call (PO US `0x3ADB4`, PO+ US `0x428E8`, found by
+  shape in the other releases), which the port wraps. In PO+ US 1.01 a
+  throw starts with `0x15` carrying the CQC pair's id (it ends with `0x15`
+  and 0); PO is assumed to send the same. 120 ms.
+
+Headless boots read life 120 of 120 at PO US `st01t2` and 180 of 180 at PO+
+US `trneko0100`. The per-frame read runs at the flip, which a headless run
+never reaches, so the rumble itself is untested.
+
+The player's handler (PO+ `trneko0100 +0x40404`) passes other messages on to
+its action system; the engine's action setter (`0xCB58C`: actor index in
+`a0`, action numbers through `t3`, ended by -1; 733 of its 793 direct
+callers pass a constant first action) remains the way to classify the
+player's own actions. Next: try both events with a controller, then the
+player's own shots.
 
 ## Controller prompts
 

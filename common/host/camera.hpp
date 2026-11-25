@@ -19,6 +19,7 @@
 #include "match_rules.hpp"
 #include "portablekit/hle_extension.hpp"
 #include "profile.hpp"
+#include "rumble.hpp"
 #include "settings/settings.hpp"
 #include "world_bridge.hpp"
 
@@ -388,6 +389,7 @@ inline void install_look(psprecomp::Runtime &runtime, std::uint32_t component, s
 inline void camera_frame(psprecomp::Runtime &rt) {
     if (!std::exchange(camera_state.input_ran, false)) portablekit::camera::discard();
     world_bridge::frame(rt);
+    rumble::frame(rt);
 }
 
 inline bool camera_driving() { return camera_state.player_input != nullptr; }

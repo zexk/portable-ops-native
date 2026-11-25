@@ -218,7 +218,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::discord::install("1572696625606823976");
     mgs::quick_equip::install(runtime, kQuickEquip);
-    mgs::rumble::install(runtime, {kRumbleMessage, kQuickEquip.player});
+    mgs::rumble::install(runtime, {kRumbleMessage, kQuickEquip.player, 0xBECu});
     mgs::world_bridge::install(runtime, kQuickEquip.player, kQuickEquip.settings);
     mgs::voice_language::install(runtime);
     mgs::roster_import::install_donor(kPortableOpsSaveFolders[0].game_name);
