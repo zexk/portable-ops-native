@@ -57,7 +57,7 @@ inline std::string label(std::string_view stage) {
     if (stage == "apscan") return "Access Point Scan";
     if (stage == "gpstest") return "GPS Scan";
     if (stage == "addscvr") return "Ad Hoc Trade";
-    if (stage == "ntmenu2") return "Online lobby";
+    if (stage == "ntmenu2") return presence::lobby.empty() ? "Online lobby" : "Online lobby - " + presence::lobby;
     if (stage == "cyberval2") return "Cyber-Survival";
     if (stage == "trade") return "Online Trade";
     if (stage == "frvsmenu" || stage == "gsmenu" || stage == "gsclimenu") return "Ad Hoc lobby";

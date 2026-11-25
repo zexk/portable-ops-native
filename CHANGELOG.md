@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Discord status names the online lobby you are in ("Online lobby -
+  SOLID_SNAKE"), from the server list the game reads at login.
 - `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save
   reports the save's serial, and one at or below the last means an older
   save was put back. Player info and the PLUS leaderboards show the count.

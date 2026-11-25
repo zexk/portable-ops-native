@@ -140,6 +140,16 @@ constexpr mgs::quick_equip::Addresses kQuickEquip{
     kBase + 0x9F74Cu, kBase + 0xB76A4u, kBase + 0xF53Cu,   0x17Au,            8u};
 #endif
 
+// The gate's server list reader (2803) and the connection's list pointer
+// (presence.hpp); EU and JP found by the reader's instruction shape.
+#if defined(MGS_REGION_EU)
+constexpr mgs::presence::Gate kGate{kBase + 0x137228u, 0x9644u, 0x34u};
+#elif defined(MGS_REGION_JP)
+constexpr mgs::presence::Gate kGate{kBase + 0x135054u, 0x962Cu, 0x34u};
+#else
+constexpr mgs::presence::Gate kGate{kBase + 0x135110u, 0x962Cu, 0x34u};
+#endif
+
 // The engine's actor message call (rumble.hpp), US 0x428E8; EU and JP found
 // by its instruction shape, beside each release's actor code.
 #if defined(MGS_REGION_EU)
@@ -215,6 +225,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::match_rules::install_cipher(runtime, kBase + kRelease.append_u32 + 0x5E4u);
     mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
+    mgs::presence::install_gate(runtime, kGate);
     mgs::difficulty::install(runtime, kDifficulty);
     mgs::discord::install("1572696625606823976");
     mgs::quick_equip::install(runtime, kQuickEquip);

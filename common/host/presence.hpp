@@ -15,10 +15,12 @@
 // n05, n09, n12, n14 and n18 all exist. One area checked in game (PO NA 1.02):
 // st01t2 is the Communications Base on the map.
 
+#include "guest_wrap.hpp"
 #include "profile.hpp"
 #include "portablekit/hle_extension.hpp"
 #include "psprecomp/runtime.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
@@ -132,6 +134,48 @@ inline void request(psprecomp::CorpusRuntime &runtime, psprecomp::AllegrexContex
         if (on_stage) on_stage(state.stage);
     }
     original_request(runtime, ctx);
+}
+
+// The lobby's name, from the gate's server list (SOLID_SNAKE on SaveMGO and
+// mpo-server). The list reader (PO's 2003, PO+'s 2803; PO US 1.02 0x1B6788,
+// PO+ US 1.01 0x135110) leaves the entries at *(connection + list), the count
+// at +4 and the entries from +8, `stride` bytes each: name[16] at +8, type at
+// +0x2E (4 a lobby). Only a list with one lobby names it.
+struct Gate {
+    std::uint32_t reader;  // (connection): reads one server list message
+    std::uint32_t list;    // the connection's offset of the list pointer
+    std::uint32_t stride;  // bytes per entry
+};
+inline Gate gate{};
+inline GuestWrap gate_reader;
+inline std::string lobby;
+
+inline void read_gate_list(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
+    const std::uint32_t connection = ctx.gpr[4];
+    gate_reader.around(rt, ctx, [connection](psprecomp::Runtime &runtime, std::uint32_t) {
+        auto &memory = runtime.memory();
+        if (!memory.contains(connection + gate.list, 4u)) return;
+        const std::uint32_t list = memory.load32(connection + gate.list);
+        if (!memory.contains(list, 8u)) return;
+        std::string name;
+        unsigned lobbies = 0;
+        for (std::uint32_t i = 0, count = std::min(memory.load32(list + 4u), 200u); i < count; ++i) {
+            const std::uint32_t entry = list + 8u + i * gate.stride;
+            if (!memory.contains(entry, gate.stride) || memory.load16(entry + 0x2Eu) != 4u) continue;
+            name = memory.read_c_string(entry + 8u, 16u);
+            ++lobbies;
+        }
+        if (lobbies != 1u) name.clear();
+        if (name == lobby) return;
+        lobby = std::move(name);
+        std::cout << "[presence] lobby " << (lobby.empty() ? "unnamed" : lobby) << std::endl;
+        if (on_stage) on_stage(state.stage);
+    });
+}
+
+inline void install_gate(psprecomp::Runtime &runtime, const Gate &at) {
+    gate = at;
+    gate_reader.install(runtime, at.reader, &read_gate_list, "mgs_gate_list");
 }
 
 inline void install(psprecomp::Runtime &runtime, std::uint32_t stage_request) {
