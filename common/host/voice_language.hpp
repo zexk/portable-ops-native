@@ -14,6 +14,7 @@
 #include <array>
 #include <exception>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 
@@ -34,6 +35,19 @@ inline bool active = false;
 inline std::string status;
 inline std::array<std::uint32_t, 512> addresses{};
 inline std::unique_ptr<portablekit::IsoImage> movie_disc;
+
+// PO's live comic scenes (flashdemo) play one bank per scene from USRDIR/oss
+// (oss_s01_01_02.sep): clips that follow each other as one track, which
+// sound2 keeps at the scene's position (exports 0xDEBB2BC3, 0xE7906E3B). The
+// art is the same on every disc, so the voice disc's bank of that name can
+// play instead: at its bind it is read from that disc, given the active
+// bank's id and put in one of two slots of the reserved RAM. The dubs cut
+// their tracks into different clip counts (31 against 27 for that scene);
+// whether sound2 follows the bank's own clips is not verified.
+// Experimental: <PREFIX>_STORY_VOICES=1.
+inline std::map<std::uint32_t, std::string> story_banks;  // active bank id -> oss file name
+inline std::array<std::uint32_t, 2> story_slots{};
+inline unsigned story_next = 0;
 
 inline bool japanese() { return portablekit::game().system_language == 0; }
 
@@ -112,6 +126,33 @@ inline void install(psprecomp::Runtime &runtime) {
             runtime.memory().copy_in(at, bytes);
             addresses[id] = at;
             at += (std::uint32_t(bytes.size()) + 15u) & ~15u;
+        }
+        // Story banks: the active disc's voice banks in USRDIR/oss by id, when
+        // the voice disc has one of the same name.
+        if (const char *story = portablekit::hle_extension::env("STORY_VOICES"); story && *story == '1') {
+            std::uint32_t largest = 0;
+            for (const auto &name : original->list("PSP_GAME/USRDIR/oss")) {
+                if (name.size() < 7 || !name.starts_with("oss_s") || name[5] < '0' || name[5] > '9' ||
+                    !name.ends_with(".sep"))
+                    continue;
+                const auto own = original->find("PSP_GAME/USRDIR/oss/" + name);
+                const auto theirs = alternate->find("PSP_GAME/USRDIR/oss/" + name);
+                std::array<std::uint8_t, 4> header{};
+                if (!own || !theirs || own->directory || theirs->directory ||
+                    original->read(std::uint64_t(own->lba) * portablekit::IsoImage::kSectorSize, header) != 4 ||
+                    header[0] != 'S' || header[1] != 'P')
+                    continue;
+                story_banks[header[2] | header[3] << 8u] = name;
+                largest = std::max(largest, theirs->size);
+            }
+            largest = (largest + 15u) & ~15u;
+            if (!story_banks.empty() && 2u * std::uint64_t(largest) <= kBankBase + kBankRam - at) {
+                story_slots = {at, at + largest};
+                at += 2u * largest;
+            } else {
+                story_banks.clear();
+            }
+            std::cout << "[voices] " << story_banks.size() << " story scene banks follow the voice disc\n";
         }
         movie_disc = std::move(alternate);
         active_donor = donor;
@@ -218,7 +259,25 @@ inline void bind(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx,
         ctx.set_gpr(5, addresses[id]);
         if (portablekit::env("TRACE_MODULES"))
             std::cout << "[voices] bound replacement bank " << id << '\n';
+        return;
     }
+    const auto story = story_banks.find(id);
+    if (story == story_banks.end() || !original || !memory.contains(original, 0x10) ||
+        memory.load32(original) != (0x5053u | id << 16u))
+        return;
+    const auto entry = movie_disc->find("PSP_GAME/USRDIR/oss/" + story->second);
+    if (!entry || entry->size < 0x34u) return;
+    std::vector<std::uint8_t> bank(entry->size);
+    if (movie_disc->read(std::uint64_t(entry->lba) * portablekit::IsoImage::kSectorSize, bank) != bank.size() ||
+        bank[0] != 'S' || bank[1] != 'P')
+        return;
+    // The active bank's id, at +2 and in the last two bytes.
+    bank[2] = bank[bank.size() - 2] = std::uint8_t(id);
+    bank[3] = bank[bank.size() - 1] = std::uint8_t(id >> 8u);
+    const std::uint32_t slot = story_slots[story_next++ % story_slots.size()];
+    memory.copy_in(slot, bank);
+    ctx.set_gpr(5, slot);
+    std::cout << "[voices] story scene " << story->second << " from the voice disc" << std::endl;
 }
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
