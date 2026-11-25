@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `mpo-server` Cyber-Survival: a PO+ Commander's careers change the
+  battle (Athlete more attacks, Doctor stronger healing, Spy weakens the
+  opponents, and 18 more), as players described them.
 - Discord status names the online lobby you are in ("Online lobby -
   SOLID_SNAKE"), from the server list the game reads at login.
 - `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save

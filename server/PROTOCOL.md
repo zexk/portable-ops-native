@@ -358,6 +358,20 @@ triggered or disarmed by a mine detector.
 PO+ teams with empty loadouts get the SAA fallback seen in a SaveMPO
 report. Support values are approximate. Exact reload timings and skill
 modifiers remain open.
+In PO+ the Commander's careers (block `+0x38`, the record's `+0x3C`; bit n
+is career n + 1 of the trade conditions menu) apply as players describe
+them: Arms Specialist guns +20%, Elite Engineer support +20%, Engineer
+reloads without losing the action, Chemist healing and rations +20%,
+Doctor healing +30%, Nutritionist rations +30%, Surveyor traps fail half
+the time, Spy opposing LIFE -10% at the start, Arms Dealer +2 actions with
+guns, Athlete +2 actions, Quarterback grenade range +1, Artist voids
+opposing magazines, Scout evasion +5, Rescuer Stamina damage -10%, Gambler
+half the time double damage both ways, Deliveryman support +10%, Bait
+evasion +5 but the Commander -10, Stuntman Stamina damage -5% and +1
+action, Headhunter evasion +5 and attack +5%, Acupuncturist damage taken
+-10%. An action here is one more attack. Politician (non-combatants) and
+unique Commanders need soldier kinds the server cannot tell; PO's careers
+are not applied.
 
 Cyber-Survival rankings persist by account in `cyber.bin`, separately
 for PO and PO+. The menu can request all time, this or last week, and

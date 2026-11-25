@@ -426,6 +426,26 @@ int main(void) {
     }
     assert(defender_life[1] > defender_life[0]);
     assert(shooter_life[2] < shooter_life[0]);
+
+    /* Commander careers (PO+ block +0x38, bit n = career n + 1). */
+    const cyber_mods plain = cyber_commander(0), bait = cyber_commander(1u << CAREER_BAIT),
+                     politician = cyber_commander(1u << CAREER_POLITICIAN);
+    assert(plain.attack == 100 && plain.defense == 100 && plain.support == 100 && !plain.actions);
+    assert(!memcmp(&plain, &politician, sizeof plain));
+    assert(bait.evasion == 5 && bait.commander_evasion == -10);
+    assert(cyber_commander(1u << CAREER_SPY).life_cut == 10);
+    for (unsigned career = 0; career < 2; career++) {
+        cyber_deployment commander = {.id = 1, .plus = 1}, other = {.id = 2, .plus = 1};
+        commander.team[1] = other.team[1] = 21;
+        commander.team[18] = other.team[18] = 100;
+        commander.team[20] = other.team[20] = 100;
+        memset(commander.team + 0x2c, career ? 5 : 0x85, 4);  /* SAA, or Pentazemin (no attack) */
+        memset(other.team + 0x2c, 0x85, 4);
+        put_le32(commander.team + 0x38, 1u << (career ? CAREER_ATHLETE : CAREER_SPY));
+        cyber_battle(&commander, &other, 123);
+        if (career) assert(strstr(other.reports[0].text, "SAA: 4 attacks"));
+        else assert(strstr(other.reports[0].text, "90/100 LIFE") && strstr(commander.reports[0].text, "100/100 LIFE"));
+    }
     assert(!unlink(path));
     assert(!rmdir(dir));
 }

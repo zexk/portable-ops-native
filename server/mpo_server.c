@@ -2693,11 +2693,59 @@ typedef struct {
     uint8_t slot, targets, item;
 } cyber_action;
 
+/* The Commander's careers (PO+ record +0x3C, block +0x38): bit n is career
+ * n + 1 of the Set Trade Conditions menu (ntmenu2), effects as players
+ * describe them (unverified). Percentages scale what the team deals, takes
+ * or gets from support items. Politician acts on non-combatants, a soldier
+ * kind the server cannot tell, and is left out. */
+typedef struct {
+    int evasion, commander_evasion;
+    unsigned attack, gun_attack, defense, stamina_defense, heal, ration, support;
+    unsigned actions, gun_actions, grenade_range, life_cut;
+    int free_reload, void_magazines, gambler, trap_dodge;
+} cyber_mods;
+
+enum {
+    CAREER_ARMS_SPECIALIST, CAREER_ELITE_ENGINEER, CAREER_ENGINEER, CAREER_CHEMIST, CAREER_DOCTOR,
+    CAREER_NUTRITIONIST, CAREER_SURVEYOR, CAREER_SPY, CAREER_ARMS_DEALER, CAREER_POLITICIAN,
+    CAREER_ATHLETE, CAREER_QUARTERBACK, CAREER_ARTIST, CAREER_SCOUT, CAREER_RESCUER, CAREER_GAMBLER,
+    CAREER_DELIVERYMAN, CAREER_BAIT, CAREER_STUNTMAN, CAREER_HEADHUNTER, CAREER_ACUPUNCTURIST,
+};
+
+static cyber_mods cyber_commander(uint32_t careers) {
+    cyber_mods m = {.attack = 100, .gun_attack = 100, .defense = 100, .stamina_defense = 100,
+                    .heal = 100, .ration = 100, .support = 100};
+#define has(career) (careers >> (career) & 1)
+    if (has(CAREER_ARMS_SPECIALIST)) m.gun_attack += 20;           /* guns +20% */
+    if (has(CAREER_ELITE_ENGINEER)) m.support += 20;               /* support items +20% */
+    if (has(CAREER_ENGINEER)) m.free_reload = 1;                   /* reload cost -1 */
+    if (has(CAREER_CHEMIST)) m.heal += 20, m.ration += 20;         /* rations and healing +20% */
+    if (has(CAREER_DOCTOR)) m.heal += 30;                          /* healing +30% */
+    if (has(CAREER_NUTRITIONIST)) m.ration += 30;                  /* rations +30% */
+    if (has(CAREER_SURVEYOR)) m.trap_dodge = 1;                    /* traps voided half the time */
+    if (has(CAREER_SPY)) m.life_cut = 10;                          /* opposing LIFE -10% at the start */
+    if (has(CAREER_ARMS_DEALER)) m.gun_actions += 2;               /* +2 actions with guns */
+    if (has(CAREER_ATHLETE)) m.actions += 2;                       /* +2 actions */
+    if (has(CAREER_QUARTERBACK)) m.grenade_range += 1;             /* grenade range +1 */
+    if (has(CAREER_ARTIST)) m.void_magazines = 1;                  /* opposing magazines void */
+    if (has(CAREER_SCOUT)) m.evasion += 5;                         /* evasion +5 */
+    if (has(CAREER_RESCUER)) m.stamina_defense -= 10;              /* Stamina damage -10% */
+    if (has(CAREER_GAMBLER)) m.gambler = 1;                        /* half the time double damage, both ways */
+    if (has(CAREER_DELIVERYMAN)) m.support += 10;                  /* support items +10% */
+    if (has(CAREER_BAIT)) m.evasion += 5, m.commander_evasion -= 10; /* evasion +5, Commander -10 */
+    if (has(CAREER_STUNTMAN)) m.stamina_defense -= 5, m.actions += 1; /* Stamina damage -5%, +1 action */
+    if (has(CAREER_HEADHUNTER)) m.evasion += 5, m.attack += 5;     /* evasion +5, attack +5% */
+    if (has(CAREER_ACUPUNCTURIST)) m.defense -= 10;                /* defense +10% */
+#undef has
+    return m;
+}
+
 static void cyber_apply_support(cyber_support *own, cyber_support *opponent, cyber_fighter team[4],
                                 const cyber_fighter enemies[4], unsigned slot, unsigned item,
-                                unsigned *stamina, unsigned max_stamina, int plus, uint32_t *random) {
+                                unsigned *stamina, unsigned max_stamina, int plus, uint32_t *random,
+                                const cyber_mods *user, const cyber_mods *target) {
     const unsigned strength = slot == 2 ? 2 : 1;
-    const unsigned amount = strength * (item % 2 ? 10 : 20);
+    const unsigned amount = strength * (item % 2 ? 10 : 20) * user->support / 100;
     switch (item) {
     case 1:
     case 2: {
@@ -2705,27 +2753,29 @@ static void cyber_apply_support(cyber_support *own, cyber_support *opponent, cyb
         for (unsigned j = 0; j < 4; j++)
             if (team[j].life && team[j].life * ally->max_life < ally->life * team[j].max_life)
                 ally = &team[j];
-        ally->life = cyber_limit(ally->life + amount, ally->max_life);
+        ally->life = cyber_limit(ally->life + amount * user->heal / 100, ally->max_life);
         break;
     }
     case 3:
     case 4:
-        *stamina = cyber_limit(*stamina + amount, max_stamina);
+        *stamina = cyber_limit(*stamina + amount * user->ration / 100, max_stamina);
         break;
     case 22:
-        opponent->stun += 10 * strength;
+        opponent->stun += 10 * strength * user->support / 100;
         break;
     case 23:
         opponent->chaff = 1;
         break;
     case 24:
-        own->smoke += 10 * strength;
+        own->smoke += 10 * strength * user->support / 100;
         break;
     case 26:
     case 28:
-        own->soldier[slot].trap = strength * (item == 26 ? 10 : 20);
+        own->soldier[slot].trap = strength * (item == 26 ? 10 : 20) * user->support / 100;
         break;
     case 29:
+        if (target->void_magazines) break;
+        /* fall through */
     case 31: {
         unsigned targets[4], count = 0;
         for (unsigned j = 0; j < 4; j++)
@@ -2746,7 +2796,8 @@ static void cyber_apply_support(cyber_support *own, cyber_support *opponent, cyb
 static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t window) {
     cyber_deployment *team[2] = {a, b};
     cyber_fighter fighter[2][4] = {0};
-    unsigned sense[2] = {0}, stamina[2] = {0}, max_stamina[2] = {0};
+    unsigned sense[2] = {0}, stamina[2] = {0}, max_stamina[2] = {0}, commander[2] = {0};
+    uint32_t careers[2] = {0};
     cyber_report *reports[2] = {&a->reports[a->battles], &b->reports[b->battles]};
     uint32_t random = (a->id * 0x9e3779b9u) ^ b->id ^ window;
     char names[2][16];
@@ -2774,6 +2825,8 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
             f->max_life = f->life;
             cyber_report_name(f->name, (const char *)slot + 2);
             if (i == 3 || stamina[side] == 0) {
+                commander[side] = i;
+                careers[side] = plus ? get_le32(slot + 0x38) : 0;
                 sense[side] = cyber_limit(cyber_u16(slot + 22), 100);
                 const unsigned max = plus ? cyber_limit(cyber_u16(slot + 20), 10000) * 10 :
                                             10000 + cyber_po_stat(slot + 20) * 90;
@@ -2782,6 +2835,12 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
             }
         }
     }
+    const cyber_mods mods[2] = {cyber_commander(careers[0]), cyber_commander(careers[1])};
+    for (unsigned side = 0; side < 2; side++)
+        for (unsigned i = 0; i < 4 && mods[!side].life_cut; i++) {
+            cyber_fighter *f = &fighter[side][i];
+            if (f->life > 1) f->life -= cyber_limit(f->max_life * mods[!side].life_cut / 100, f->life - 1);
+        }
     for (unsigned side = 0; side < 2; side++) {
         *reports[side] = (cyber_report){.time = window};
         cyber_log(reports[side], "// %s vs %s\n[Attack Phase]\n", names[side], names[!side]);
@@ -2822,9 +2881,10 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                 if (equipment >= sizeof cyber_weapons / sizeof *cyber_weapons || !cyber_weapons[equipment].name)
                     continue;
                 const cyber_weapon *weapon = &cyber_weapons[equipment];
+                const unsigned range = weapon->range + (equipment == 21 ? mods[side].grenade_range : 0);
                 unsigned targets[4], reachable = 0;
                 for (unsigned j = 0; j < 4; j++)
-                    if (fighter[!side][j].life && 1 + row[side][i] + row[!side][j] <= weapon->range)
+                    if (fighter[!side][j].life && 1 + row[side][i] + row[!side][j] <= range)
                         targets[reachable++] = j;
                 if (!reachable) continue;
                 action->weapon = weapon;
@@ -2858,9 +2918,11 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                 if (events++ < 8)
                     for (unsigned viewer = 0; viewer < 2; viewer++)
                         cyber_log(reports[viewer], "%s reloads %s\n", f->name, weapon->name);
-                continue;
+                if (!mods[side].free_reload) continue;
             }
-            unsigned attempts = magazine ? cyber_limit(weapon->attempts, *ammo) : weapon->attempts;
+            const int gun = magazine && weapon->area != CYBER_BLAST;
+            unsigned attempts = weapon->attempts + mods[side].actions + (gun ? mods[side].gun_actions : 0);
+            if (magazine) attempts = cyber_limit(attempts, *ammo);
             attempts -= cyber_limit(attempts, effects[side].soldier[i].distraction);
             if (!attempts) continue;
             unsigned *gear = &effects[side].soldier[i].equipment;
@@ -2868,7 +2930,7 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                 unsigned *trap = &effects[!side].soldier[j].trap;
                 if (!(targets & (1u << j)) || !*trap) continue;
                 if (*gear & CYBER_DETECTOR) *gear &= ~CYBER_DETECTOR;
-                else f->life -= cyber_limit(f->life, *trap);
+                else if (!mods[side].trap_dodge || cyber_roll(&random, 2)) f->life -= cyber_limit(f->life, *trap);
                 *trap = 0;
                 if (!f->life) break;
             }
@@ -2880,7 +2942,8 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                 cyber_fighter *enemy = &fighter[!side][j];
                 if (!(targets & (1u << j))) continue;
                 const unsigned defense = effects[!side].soldier[j].equipment;
-                int chance = base_chance;
+                int chance = base_chance - mods[!side].evasion -
+                             (j == commander[!side] ? mods[!side].commander_evasion : 0);
                 if (*gear & CYBER_BINOCULARS) chance += 40;
                 if (!(*gear & CYBER_NIGHT_VISION)) chance -= (int)effects[!side].smoke;
                 if ((defense & CYBER_BOX) && !(*gear & CYBER_THERMAL)) chance -= 40;
@@ -2894,7 +2957,10 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                         continue;
                     hits += cyber_roll(&random, 100) < accuracy;
                 }
-                const unsigned dealt = hits * power * ((defense & CYBER_ARMOR) && !weapon->stamina ? 3u : 4u) / 4;
+                unsigned dealt = hits * power * ((defense & CYBER_ARMOR) && !weapon->stamina ? 3u : 4u) / 4;
+                dealt = dealt * mods[side].attack / 100 * (gun ? mods[side].gun_attack : 100) / 100;
+                dealt = dealt * (weapon->stamina ? mods[!side].stamina_defense : mods[!side].defense) / 100;
+                if ((mods[side].gambler || mods[!side].gambler) && cyber_roll(&random, 2)) dealt *= 2;
                 f->attempts += attempts;
                 f->hits += hits;
                 if (weapon->stamina) stamina[!side] -= cyber_limit(stamina[!side], dealt);
@@ -2935,7 +3001,8 @@ static void cyber_battle(cyber_deployment *a, cyber_deployment *b, uint32_t wind
                     for (unsigned viewer = 0; viewer < 2; viewer++)
                         cyber_log(reports[viewer], "%s used %s\n", f->name, cyber_support_names[item]);
                 cyber_apply_support(&next[side], &next[!side], fighter[side], fighter[!side], i, item,
-                                    &stamina[side], max_stamina[side], team[side]->plus, &random);
+                                    &stamina[side], max_stamina[side], team[side]->plus, &random,
+                                    &mods[side], &mods[!side]);
             }
             stamina[side] -= cyber_limit(stamina[side], exertion[side]);
         }
