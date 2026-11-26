@@ -11,6 +11,8 @@
   Jonathan cancels the first turn's attacks). All as players described
   them. PO wins take prisoners by the game's own list of unique
   characters.
+- `mpo-server` Online Trade honors the **soldier type** condition: a strict
+  offer for, say, KGB soldiers only trades for a KGB soldier.
 - Discord status names the online lobby you are in ("Online lobby -
   SOLID_SNAKE"), from the server list the game reads at login.
 - `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save

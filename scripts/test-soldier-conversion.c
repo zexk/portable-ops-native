@@ -46,6 +46,14 @@ static void test_conditions(void) {
     assert(received_type(&a, &b, 0) < 0);
     terms(&a, "", 0, 0, 0, 12, 0);
     assert(received_type(&a, &b, 0) < 0);
+    terms(&a, "", 0, 0, 0, 0, 0);
+    a.terms[0x1c] = 1; /* USSR male soldiers, types 20 to 23 */
+    assert(received_type(&a, &b, 0) >= 0);
+    a.terms[0x1c] = 14; /* KGB */
+    assert(received_type(&a, &b, 0) < 0);
+    assert(soldier_category(MPO_POP_US, 47) == 17 && soldier_category(MPO_POP_JP, 55) == 17); /* high-tech */
+    assert(soldier_category(MPO_POP_EU, 50) == 20 && soldier_category(MPO_POP_US, 76) == 20); /* local */
+    assert(soldier_category(MPO_POP_JP, 128) == 21 && soldier_category(MPO_RELEASE_UNKNOWN, 47) == 0);
     terms(&a, "ocelot", 0, 0, 0, 0, 0);
     assert(partner_allowed(&a, &b) && partner_allowed(&b, &a));
     terms(&a, "MILLER", 0, 0, 0, 0, 0);

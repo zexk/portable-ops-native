@@ -85,11 +85,16 @@ NO SETTING. A named partner must be the other offer's player. A slot trades
 only when each soldier meets the other side's conditions: maximum LIFE
 (`+0x28`) and Sense (`+0x34`) at least the value, maximum Stamina (`+0x30`)
 over 100 at least the value, the chosen skill's byte (`+0x40` + skill - 1)
-at 5 (S), the chosen career's bit (career - 1) set in `+0x3C`. Soldier type
-is not checked: its categories are not traced. Offers that would trade no
-slot are not paired. An offer still without a partner after seven days
-comes back untraded; that limit is this server's, as the game cannot
-cancel an offer.
+at 5 (S), the chosen career's bit (career - 1) set in `+0x3C`, the type
+(`+4`) in the chosen category. The game holds no table of categories, so
+they are read off the type names in `cyberval2`'s script: each category is
+the types named after it (USSR male soldiers 20 to 23 in JP numbering, and
+so on), local soldiers the regional ones (US 71 to 121, JP 77 to 123, EU 46
+to 57) and other soldiers the rest. A client that omits its edition meets a
+type condition only with a type all three releases share. Offers that
+would trade no slot are not paired. An offer still without a partner after
+seven days comes back untraded; that limit is this server's, as the game
+cannot cancel an offer.
 
 Native clients identify their edition with a `disc=` query parameter on
 both requests to a dedicated server. For a mixed-region pair, the server

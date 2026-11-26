@@ -2063,14 +2063,36 @@ static mpo_release trade_release(const trade_t *trade) {
     return (mpo_release)(trade->state >> TRADE_RELEASE_SHIFT);
 }
 
+/* The trade menu's soldier type categories (1 to 21 without 11), read off
+ * the type names in cyberval2's script (JP numbering): a category is the
+ * types named after it, local soldiers the regional ones, other soldiers
+ * the rest. Inferred; the game holds no table. 0 when the type is unknown. */
+static unsigned soldier_category(mpo_release release, uint32_t type) {
+    static const uint8_t named[][3] = {
+        {20, 23, 1}, {58, 63, 2}, {24, 26, 3}, {36, 38, 4}, {30, 32, 5}, {33, 35, 6}, {27, 29, 7},
+        {39, 41, 8}, {42, 42, 9}, {70, 76, 10}, {43, 43, 12}, {64, 66, 13}, {44, 44, 14},
+        {45, 45, 15}, {54, 54, 16}, {55, 55, 17}, {56, 56, 18}, {57, 57, 19},
+    };
+    static const uint8_t local[3][2] = {{71, 121}, {77, 123}, {46, 57}}; /* PO+ US, JP, EU */
+    if (release >= MPO_POP_US && release <= MPO_POP_EU && type >= local[release - MPO_POP_US][0] &&
+        type <= local[release - MPO_POP_US][1])
+        return 20;
+    const int jp = release ? mpo_soldier_type(release, MPO_POP_JP, type) : type <= 45 ? (int)type : -1;
+    if (jp < 0) return release ? 21 : 0;
+    for (size_t i = 0; i < sizeof named / sizeof *named; i++)
+        if (jp >= named[i][0] && jp <= named[i][1]) return named[i][2];
+    return 21;
+}
+
 /* Whether a soldier record meets an offer's conditions: maximum LIFE
- * (+0x28), maximum Stamina (+0x30, shown divided by 100), Sense (+0x34), a
- * skill (+0x40, eleven levels 0 to 5, S being 5) and a career bit (+0x3C).
- * The soldier type's categories are not traced, so it is not checked. */
-static int meets_terms(const uint8_t *record, const uint8_t *terms) {
+ * (+0x28), maximum Stamina (+0x30, shown divided by 100), soldier type
+ * (+4, in the record's release), Sense (+0x34), a skill (+0x40, eleven
+ * levels 0 to 5, S being 5) and a career bit (+0x3C). */
+static int meets_terms(const uint8_t *record, mpo_release release, const uint8_t *terms) {
     const uint32_t life = get_le32(terms + 0x14), stamina = get_le32(terms + 0x18);
-    const unsigned sense = terms[0x1d], skill = terms[0x1e], career = terms[0x1f];
+    const unsigned type = terms[0x1c], sense = terms[0x1d], skill = terms[0x1e], career = terms[0x1f];
     return (!life || get_le32(record + 0x28) >= life) && (!stamina || get_le32(record + 0x30) / 100 >= stamina) &&
+           (!type || soldier_category(release, get_le32(record + 4)) == type) &&
            (!sense || get_le32(record + 0x34) >= sense) && (!skill || (skill <= 11 && record[0x40 + skill - 1] >= 5)) &&
            (!career || (career <= 21 && get_le32(record + 0x3c) >> (career - 1) & 1));
 }
@@ -2086,7 +2108,8 @@ static int partner_allowed(const trade_t *a, const trade_t *b) {
  * clients still trade with each other. */
 static int received_type(const trade_t *a, const trade_t *b, unsigned slot) {
     if (!b || empty_record(a->records[slot]) || empty_record(b->records[slot]) ||
-        !meets_terms(b->records[slot], a->terms) || !meets_terms(a->records[slot], b->terms))
+        !meets_terms(b->records[slot], trade_release(b), a->terms) ||
+        !meets_terms(a->records[slot], trade_release(a), b->terms))
         return -1;
     const mpo_release target = trade_release(a), source = trade_release(b);
     if (source == target) return 0; /* The record is copied byte for byte. */
