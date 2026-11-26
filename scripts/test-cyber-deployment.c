@@ -347,7 +347,7 @@ int main(void) {
         const uint8_t choices[] = {CYBER_RETREAT_UNABLE, CYBER_RETREAT_HALF_LIFE, CYBER_RETREAT_THREE_LOSSES};
         cyber_deployment attacker = {.id = 1, .plus = 1};
         cyber_deployment defender = {.id = 2, .plus = 1, .retreat = {choices[i]}, .battles = 2, .losses = 2};
-        attacker.team[1] = defender.team[1] = 21;
+        attacker.team[1] = defender.team[1] = 45;  /* KGB soldiers: no team or Commander rule. */
         attacker.team[18] = defender.team[18] = 20;
         memset(attacker.team + 0x2c, 6, 4);
         memset(defender.team + 0x2c, 0x85, 4);
@@ -359,7 +359,7 @@ int main(void) {
     }
     cyber_deployment tranquilizer = {.id = 1, .plus = 1};
     cyber_deployment unarmed = {.id = 2, .plus = 1};
-    tranquilizer.team[1] = unarmed.team[1] = 21;
+    tranquilizer.team[1] = unarmed.team[1] = 45;
     tranquilizer.team[18] = unarmed.team[18] = 100;
     tranquilizer.team[22] = 100;
     memset(tranquilizer.team + 0x2c, 15, 4);
@@ -373,7 +373,7 @@ int main(void) {
     for (unsigned i = 0; i < 4; i++) {
         uint8_t *own = back_row.team + i * CYBER_PO_SENT_SLOT;
         uint8_t *enemy = expect_range.team + i * CYBER_PO_SENT_SLOT;
-        own[1] = enemy[1] = 21;
+        own[1] = enemy[1] = 28, own[24] = enemy[24] = 44;  /* PO KGB soldiers */
         own[18] = enemy[18] = 700 & 0xff;
         own[19] = enemy[19] = 700 >> 8;
         memset(own + 0x2c, 43, 4);  /* Pentazemin alone has no attack. */
@@ -390,7 +390,7 @@ int main(void) {
 
     for (unsigned blast = 0; blast < 2; blast++) {
         cyber_deployment lighter = {.id = 1, .plus = 1}, heavier = {.id = 2, .plus = 1};
-        lighter.team[1] = heavier.team[1] = 21;
+        lighter.team[1] = heavier.team[1] = 45;
         lighter.team[18] = heavier.team[18] = 500 & 0xff;
         lighter.team[19] = heavier.team[19] = 500 >> 8;
         lighter.team[20] = heavier.team[20] = 200;
@@ -404,7 +404,7 @@ int main(void) {
     unsigned defender_life[3], shooter_life[3];
     for (unsigned i = 0; i < 3; i++) {
         cyber_deployment shooter = {.id = 1, .plus = 1}, defender = {.id = 2, .plus = 1};
-        shooter.team[1] = defender.team[1] = 21;
+        shooter.team[1] = defender.team[1] = 45;
         shooter.team[18] = defender.team[18] = 500 & 0xff;
         shooter.team[19] = defender.team[19] = 500 >> 8;
         shooter.team[20] = defender.team[20] = 250;
@@ -436,7 +436,7 @@ int main(void) {
     assert(cyber_commander(1u << CAREER_SPY).life_cut == 10);
     for (unsigned career = 0; career < 2; career++) {
         cyber_deployment commander = {.id = 1, .plus = 1}, other = {.id = 2, .plus = 1};
-        commander.team[1] = other.team[1] = 21;
+        commander.team[1] = other.team[1] = 45;
         commander.team[18] = other.team[18] = 100;
         commander.team[20] = other.team[20] = 100;
         memset(commander.team + 0x2c, career ? 5 : 0x85, 4);  /* SAA, or Pentazemin (no attack) */
@@ -445,6 +445,76 @@ int main(void) {
         cyber_battle(&commander, &other, 123);
         if (career) assert(strstr(other.reports[0].text, "SAA: 4 attacks"));
         else assert(strstr(other.reports[0].text, "90/100 LIFE") && strstr(commander.reports[0].text, "100/100 LIFE"));
+    }
+    /* PO applies only the six careers its client sends (Spy, not Athlete). */
+    for (unsigned career = 0; career < 2; career++) {
+        cyber_deployment commander = {.id = 1}, other = {.id = 2};
+        commander.team[1] = other.team[1] = 28, commander.team[24] = other.team[24] = 44;
+        commander.team[18] = other.team[18] = 700 & 0xff;
+        commander.team[19] = other.team[19] = 700 >> 8;
+        memset(commander.team + 0x2c, career ? 3 : 43, 4);  /* SAA, or Pentazemin */
+        memset(other.team + 0x2c, 43, 4);
+        put_le32(commander.team + 0x38, 1u << (career ? CAREER_ATHLETE : CAREER_SPY));
+        cyber_battle(&commander, &other, 123);
+        if (career) assert(strstr(other.reports[0].text, "SAA: 2 attacks"));
+        else assert(strstr(other.reports[0].text, "96/106 LIFE"));
+    }
+    assert(cyber_prisoner_kind(0, MPO_PO_US, 38) && cyber_prisoner_kind(0, MPO_PO_US, 41));
+    assert(!cyber_prisoner_kind(0, MPO_PO_US, 39) && !cyber_prisoner_kind(0, MPO_PO_US, 9));
+
+    /* Kinds by PO+ JP type number, from US, EU and PO numbering. */
+    const cyber_deployment us = {.plus = 1, .release = MPO_POP_US}, eu = {.plus = 1, .release = MPO_POP_EU}, po = {0};
+    uint8_t slot[CYBER_SENT_SLOT] = {0};
+    slot[1] = 60;  /* US 59, Raiden */
+    assert(cyber_type(&us, slot) == 67 && cyber_kind(67) == KIND_UNIQUE);
+    slot[1] = 48;  /* US 47, high-tech soldier */
+    assert(cyber_kind(cyber_type(&us, slot)) == KIND_HIGH_TECH);
+    slot[1] = 80;  /* EU 79, Genome soldier (black) */
+    assert(cyber_kind(cyber_type(&eu, slot)) == KIND_GENOME);
+    slot[1] = 72;  /* US 71, the Washington, D.C. soldier, has no JP counterpart */
+    assert(cyber_type(&us, slot) == -1);
+    slot[24] = 40; /* PO type 40, high-rank officer B */
+    assert(cyber_kind(cyber_type(&po, slot)) == KIND_HIGH_RANK);
+    assert(cyber_female(63) && cyber_female(2) && !cyber_female(23));
+
+    static const uint8_t present = 1;
+    const unsigned leads[2] = {3, 3};
+    const int teams[3][2][4] = {
+        {{20, 21, 22, 23}, {30, 31, 33, 34}},  /* USSR soldiers; scientists led by a woman */
+        {{27, 28, 29, 58}, {24, 25, 26, 7}},   /* women led by a USSR woman; FOX led by Gene */
+        {{39, 40, 41, 69}, {36, 37, 38, 14}},  /* Old Snake; Sigint with maintenance crew */
+    };
+    cyber_fighter fighters[3][2][4];
+    cyber_mods mods[3][2];
+    for (unsigned t = 0; t < 3; t++) {
+        for (unsigned side = 0; side < 2; side++)
+            for (unsigned i = 0; i < 4; i++)
+                fighters[t][side][i] = (cyber_fighter){.record = &present, .type = teams[t][side][i],
+                                                       .kind = cyber_kind(teams[t][side][i]),
+                                                       .life = 100, .max_life = 100};
+        cyber_rules(fighters[t], leads, (const uint32_t[2]){0, t ? 0 : 1u << CAREER_POLITICIAN}, 1, mods[t]);
+    }
+    assert(mods[0][0].hit == 5 && mods[0][0].team == KIND_SOVIET);
+    assert(mods[0][1].void_explosives && mods[0][1].heal == 110 && mods[0][1].retreat == 75);
+    assert(fighters[0][1][0].actions == 1 && fighters[0][1][3].actions == -1);  /* +2 for men, -1 Politician */
+    assert(mods[1][0].men_actions == -2 && fighters[1][1][0].actions == 0 && fighters[1][1][3].actions == -2);
+    assert(mods[2][0].attack == 120 && mods[2][0].team == KIND_OTHER);
+    assert(fighters[2][1][0].max_life == 120 && fighters[2][1][3].max_life == 100);
+
+    /* Senior officers win outright against an all-Soviet team; scientists void explosives. */
+    cyber_deployment officer = {.id = 1, .plus = 1}, soviet = {.id = 2, .plus = 1};
+    officer.team[1] = 40, soviet.team[1] = 21;
+    officer.team[18] = soviet.team[18] = 100;
+    cyber_battle(&officer, &soviet, 123);
+    assert(officer.wins == 1 && soviet.losses == 1 && strstr(soviet.reports[0].text, "stands down"));
+    for (unsigned scientist = 0; scientist < 2; scientist++) {
+        cyber_deployment rocket = {.id = 1, .plus = 1}, target = {.id = 2, .plus = 1};
+        rocket.team[1] = 45, target.team[1] = scientist ? 31 : 45;
+        rocket.team[18] = target.team[18] = 100;
+        memset(rocket.team + 0x2c, 16, 4);  /* RPG-7 */
+        memset(target.team + 0x2c, 0x85, 4);
+        cyber_battle(&rocket, &target, 123);
+        assert((strstr(target.reports[0].text, "RPG-7:") == NULL) == scientist);
     }
     assert(!unlink(path));
     assert(!rmdir(dir));

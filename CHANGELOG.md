@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-- `mpo-server` Cyber-Survival: a PO+ Commander's careers change the
-  battle (Athlete more attacks, Doctor stronger healing, Spy weakens the
-  opponents, and 18 more), as players described them.
+- `mpo-server` Cyber-Survival: the Commander's careers change the battle
+  (Athlete more attacks, Doctor stronger healing, Spy weakens the
+  opponents, and 18 more; PO uses the six its game sends), and so do the
+  soldiers' kinds: a team all of one kind (USSR soldiers aim better,
+  scientists shrug off explosives, non-combatants retreat early), the
+  Commander's kind and 21 unique Commanders (Naked Snake is harder to hit,
+  Jonathan cancels the first turn's attacks). All as players described
+  them. PO wins take prisoners by the game's own list of unique
+  characters.
 - Discord status names the online lobby you are in ("Online lobby -
   SOLID_SNAKE"), from the server list the game reads at login.
 - `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save

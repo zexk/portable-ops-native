@@ -358,20 +358,46 @@ triggered or disarmed by a mine detector.
 PO+ teams with empty loadouts get the SAA fallback seen in a SaveMPO
 report. Support values are approximate. Exact reload timings and skill
 modifiers remain open.
-In PO+ the Commander's careers (block `+0x38`, the record's `+0x3C`; bit n
-is career n + 1 of the trade conditions menu) apply as players describe
-them: Arms Specialist guns +20%, Elite Engineer support +20%, Engineer
-reloads without losing the action, Chemist healing and rations +20%,
-Doctor healing +30%, Nutritionist rations +30%, Surveyor traps fail half
-the time, Spy opposing LIFE -10% at the start, Arms Dealer +2 actions with
-guns, Athlete +2 actions, Quarterback grenade range +1, Artist voids
-opposing magazines, Scout evasion +5, Rescuer Stamina damage -10%, Gambler
-half the time double damage both ways, Deliveryman support +10%, Bait
-evasion +5 but the Commander -10, Stuntman Stamina damage -5% and +1
-action, Headhunter evasion +5 and attack +5%, Acupuncturist damage taken
--10%. An action here is one more attack. Politician (non-combatants) and
-unique Commanders need soldier kinds the server cannot tell; PO's careers
-are not applied.
+The Commander's careers (block `+0x38`, the record's `+0x3C` in both games;
+bit n is career n + 1 of PO+'s trade conditions menu and of PO's career
+names) apply as players describe them: Arms Specialist guns +20%, Elite
+Engineer support +20%, Engineer reloads without losing the turn, Chemist
+healing and rations +20%, Doctor healing +30%, Nutritionist rations +30%,
+Surveyor traps fail half the time, Spy opposing LIFE -10% at the start,
+Arms Dealer +2 actions with guns, Politician one action fewer for the
+team's non-combatants, Athlete +2 actions, Quarterback grenade range +1,
+Artist voids opposing magazines, Scout evasion +5, Rescuer Stamina damage
+-10%, Gambler half the time double damage both ways, Deliveryman support
++10%, Bait evasion +5 but the Commander -10, Stuntman Stamina damage -5%
+and +1 action, Headhunter evasion +5 and attack +5%, Acupuncturist damage
+taken -10%. PO applies only the six its client sends as career codes: Spy,
+Quarterback, Artist, Scout, Gambler and Chemist. An action here is one
+more attack; a reload takes one turn.
+
+Soldier kinds come from the type names in `cyberval2`'s script (JP
+numbering; US and EU types convert, and PO's types 0 to 45 are the same
+characters). A team all of one kind: USSR soldiers hit +5; FOX hit and
+evasion +5; scientists void opposing grenades, RPGs and traps, and with
+men and women healing +10%; maintenance crew make opposing reloads take
+three more turns; women take two actions from opposing men; high-rank
+officers beat an all-USSR team outright. A team of non-combatants
+(scientists, maintenance crew, the high official) retreats, a loss, at 75%
+team damage, high officials alone at 50%. A Commander's kind: FOX gives
+FOX members attack +20%, a USSR or scientist woman gives the men +2
+actions, a high-rank officer USSR soldiers hit +20, a male scientist traps
++50%, maintenance crew reloads two turns shorter, the high official one
+action fewer (PO two), high-tech damage taken -10%, Tengu evasion +5,
+Genome no interruptions. Unique Commanders: Naked Snake evasion +10, Null
+melee x1.5, EVA, Ursula, Elisa, Teliko and Venus two actions from opposing
+men, Para-Medic healing +20%, Ocelot handgun reloads always one turn, Zero
+evasion +5, Raikov voids opposing magazines, Gene FOX members +2 actions,
+Python smoke x1.5, Cunningham grenades x1.5, Sigint maintenance crew LIFE
++20%, Sokolov stealth +20%, Campbell support items x1.5, Jonathan voids
+opposing attacks in the first turn, Raiden melee x1.5 half the time,
+Johnny evasion +10 and hit -10, Old Snake attack +20%. Hats, masks,
+revealing outfits and rank are not applied: the names do not tell them.
+PO wins never take its unique characters (archetypes 9 to 26 and 39,
+`cyberval2 +0x409F8`) and take none when the winner fields one.
 
 Cyber-Survival rankings persist by account in `cyber.bin`, separately
 for PO and PO+. The menu can request all time, this or last week, and
