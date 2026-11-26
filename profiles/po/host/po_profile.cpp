@@ -230,6 +230,7 @@ const GameProfile &game() {
         .register_extra_hle =
             +[](HleRegistrar &hle) {
                 mgs::fulton_assets::install(hle);
+                mgs::voice_language::install_opening_movie_io(hle);
                 mgs::sound_levels::install(hle, kSoundLevels);
             },
         .patch_loaded_image = &patch_image,

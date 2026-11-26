@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -148,6 +149,54 @@ bool same_recording(Bytes first, Bytes second) {
 }
 
 } // namespace
+
+bool remap_story_cues(Bytes active, std::span<std::uint8_t> donor) {
+    const auto sequence = [](Bytes bank) -> Bytes {
+        if (bank.size() < 0x30) return {};
+        const auto start = word(bank, 0x1c);
+        if (start > bank.size() - 16 || word(bank, start) != 0x2053534Fu) return {}; // OSS
+        const auto size = word(bank, start + 4);
+        if (size < 16 || size > bank.size() - start) return {};
+        return bank.subspan(start, size);
+    };
+    const auto external_cues = [](Bytes events) -> std::optional<std::vector<std::size_t>> {
+        constexpr std::array<std::size_t, 8> lengths{3, 9, 9, 11, 7, 8, 3, 3};
+        std::vector<std::size_t> cues;
+        for (std::size_t at = 16; at + 3 <= events.size();) {
+            const auto opcode = events[at + 2];
+            if (opcode >= lengths.size() || lengths[opcode] > events.size() - at) return std::nullopt;
+            if (opcode == 6 || opcode == 7) return cues;
+            if (opcode == 1 || opcode == 2 || opcode == 4 || opcode == 5) cues.push_back(at);
+            at += lengths[opcode];
+        }
+        return std::nullopt;
+    };
+
+    const auto original = sequence(active);
+    const auto replacement = sequence(donor);
+    const auto own = external_cues(original);
+    const auto theirs = external_cues(replacement);
+    if (!own || !theirs || own->size() != theirs->size()) return false;
+    if (own->empty()) return true;
+
+    // The player subtracts the OSS header's cue base from the scene's sound
+    // ID, then adds each event's operand. Op 3 addresses donor dialogue.
+    // Ops 1/2/4/5 address music/effects on the active disc.
+    const int delta = int(half(replacement, 8)) - half(original, 8);
+    auto target = donor.subspan(word(donor, 0x1c));
+    for (std::size_t i = 0; i < own->size(); ++i) {
+        const auto from = (*own)[i];
+        const auto to = (*theirs)[i];
+        const auto opcode = original[from + 2];
+        if (opcode != replacement[to + 2]) return false;
+        const auto operand = half(original, from + 3);
+        const int translated = opcode >= 4 && operand == 0xffffu ? operand : int(operand) + delta;
+        if (translated < 0 || translated > 0xffff) return false;
+        target[to + 3] = std::uint8_t(translated);
+        target[to + 4] = std::uint8_t(translated >> 8);
+    }
+    return true;
+}
 
 Banks pair(IsoImage &active, IsoImage &donor) {
     const auto original = index(active);

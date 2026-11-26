@@ -4,6 +4,7 @@
 #include "hle/hle_common.hpp"
 #include "install/user_data.hpp"
 #include "profile.hpp"
+#include "portablekit/hle_extension.hpp"
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
 #include "ui/file_browser.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <exception>
 #include <iostream>
 #include <map>
@@ -37,13 +39,10 @@ inline std::array<std::uint32_t, 512> addresses{};
 inline std::unique_ptr<portablekit::IsoImage> movie_disc;
 
 // PO's live comic scenes (flashdemo) play one bank per scene from USRDIR/oss
-// (oss_s01_01_02.sep): clips that follow each other as one track, which
-// sound2 keeps at the scene's position (exports 0xDEBB2BC3, 0xE7906E3B). The
-// art is the same on every disc, so the voice disc's bank of that name can
-// play instead: at its bind it is read from that disc, given the active
-// bank's id and put in one of two slots of the reserved RAM. The dubs cut
-// their tracks into different clip counts (31 against 27 for that scene);
-// whether sound2 follows the bank's own clips is not verified.
+// (oss_s01_01_02.sep). Its OSS sequence plays dialogue, music and effects
+// at the scene's position (exports 0xDEBB2BC3, 0xE7906E3B). Keep the
+// voice disc's clips and timing, but address music and effects in the
+// active disc's catalogue. Alternate between two slots in reserved RAM.
 // Experimental: <PREFIX>_STORY_VOICES=1.
 inline std::map<std::uint32_t, std::string> story_banks;  // active bank id -> oss file name
 inline std::array<std::uint32_t, 2> story_slots{};
@@ -213,6 +212,45 @@ inline std::optional<std::size_t> movie(std::string_view path, std::uint64_t off
 
 inline constexpr std::string_view kNarration = "/psp_game/usrdir/mpg/mpoplus_op_telop_j.pmf";
 
+// The opening clip uses the guest MPEG player, which opens an ISO extent.
+class OpeningMovieFilter final : public portablekit::hle_extension::FileFilter {
+public:
+    explicit OpeningMovieFilter(std::uint64_t size) : size_(size) {}
+    std::uint64_t size() const override { return size_; }
+    std::size_t read(std::uint64_t offset, std::uint8_t *destination, std::size_t length) override {
+        return movie("disc0:/psp_game/usrdir/mpg/s01_01.pmf", offset,
+                     std::span(destination, length)).value_or(0);
+    }
+
+private:
+    std::uint64_t size_;
+};
+
+inline void install_opening_movie_io(portablekit::HleRegistrar &hle) {
+    constexpr std::uint32_t kOpen = 0x109F50BCu;
+    const std::string library = "IoFileMgrForUser";
+    const auto open = hle.bound_function(library, kOpen);
+    if (!open) return;
+    hle.bind(library, kOpen, [open](portablekit::Runtime &runtime, portablekit::AllegrexContext &ctx) {
+        const auto path = movie_disc ? runtime.memory().read_c_string(ctx.gpr[4], 256u) : std::string{};
+        open(runtime, ctx);
+        const auto fd = ctx.gpr[2];
+        const auto *disc = portablekit::mounted_disc();
+        if (fd >= 0x80000000u || !disc || !path.starts_with("disc0:/sce_lbn")) return;
+        constexpr const char *name = "/psp_game/usrdir/mpg/s01_01.pmf";
+        const auto base = disc->find(name);
+        if (!base || base->directory) return;
+        char raw_path[64];
+        std::snprintf(raw_path, sizeof(raw_path), "disc0:/sce_lbn0x%x_size0x%x", base->lba, base->size);
+        if (path != raw_path) return;
+        const auto donor = movie_disc->find(name);
+        std::array<std::uint8_t, 2048> header{};
+        if (donor && read_donor_movie(name, 0u, header) == header.size() &&
+            portablekit::hle_extension::set_file_filter(fd, std::make_shared<OpeningMovieFilter>(donor->size)))
+            std::cout << "[voices] story movie s01_01.pmf from the voice disc" << std::endl;
+    });
+}
+
 inline bool is_opening_narration(std::string_view name) {
     return name == kNarration ||
            (name.starts_with("/psp_game/usrdir/mpg/naration_") && name.ends_with(".pmf"));
@@ -262,7 +300,7 @@ inline void bind(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx,
         return;
     }
     const auto story = story_banks.find(id);
-    if (story == story_banks.end() || !original || !memory.contains(original, 0x10) ||
+    if (story == story_banks.end() || !original || !memory.contains(original, 0x30) ||
         memory.load32(original) != (0x5053u | id << 16u))
         return;
     const auto entry = movie_disc->find("PSP_GAME/USRDIR/oss/" + story->second);
@@ -271,6 +309,14 @@ inline void bind(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx,
     if (movie_disc->read(std::uint64_t(entry->lba) * portablekit::IsoImage::kSectorSize, bank) != bank.size() ||
         bank[0] != 'S' || bank[1] != 'P')
         return;
+    const auto original_size = memory.load32(original + 4);
+    if (original_size < 0x30 || original_size > kBankRam || !memory.contains(original, original_size)) return;
+    std::vector<std::uint8_t> original_bank(original_size);
+    memory.copy_out(original, original_bank);
+    if (!voice_banks::remap_story_cues(original_bank, bank)) {
+        std::cerr << "[voices] incompatible story cues in " << story->second << '\n';
+        return;
+    }
     // The active bank's id, at +2 and in the last two bytes.
     bank[2] = bank[bank.size() - 2] = std::uint8_t(id);
     bank[3] = bank[bank.size() - 1] = std::uint8_t(id >> 8u);
