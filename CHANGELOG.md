@@ -45,7 +45,8 @@
   extras on.
 - Frame interpolation: moving HUD and menu elements no longer overshoot and
   snap back with Prediction, and a scrolling list's letters no longer slide
-  across it or overlap the row leaving it.
+  across it or overlap the row leaving it. A list's highlight switches rows
+  without the faint red afterimage between frames.
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 

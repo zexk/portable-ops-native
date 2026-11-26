@@ -107,9 +107,11 @@ and three presses in twelve frames, shows no doubles, overshoot or snap
 back. A step is one present with the list part way (about half a row,
 rows clipped to the panel) or, when the presents fall past t 1, no
 in-between at all. In that present both the leaving and the coming
-highlighted row are drawn in the 50/50 mix of the red and the grey, so
-the colour switch (a channel jump above 64) does not take here; the vertex
-colours were not traced. The radar's north marker and outline turning with
+highlighted row were drawn in the 50/50 mix of the red and the grey: the
+colour switch wanted a channel jump above 64, and grey to red moves 42 to 60.
+With the threshold at 32 (PortableKit, same day) the in-between present
+shows the old row grey and the new one red, as the PSP never blends them.
+The radar's north marker and outline turning with
 the camera, and its noise ring while walking, show once per present. Off
 switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
 `MGSPO_INTERPOLATION_NO_THROUGH_FLOW_CHECK`,
