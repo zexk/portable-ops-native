@@ -99,8 +99,19 @@ partner with what moves around them, clipped to the list (user, live: the
 ghosting almost gone). fa7fae0 pairs sprites by the motion their
 neighbours support, against what that live trace still showed (static
 footer text holding the row's first glyphs, a long name's far end, glyphs
-pairing by chance across rows); replayed offline, none of it remains. Not
-yet checked live. Off switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
+pairing by chance across rows); replayed offline, none of it remains.
+Checked 2026-11-26 with PortableKit 1f49558 on a private display (lavapipe,
+120 presents a second, Prediction) with scripted input and
+`MGSPO_SCREENSHOT_BURST`: scrolling the briefing list up and down, singly
+and three presses in twelve frames, shows no doubles, overshoot or snap
+back. A step is one present with the list part way (about half a row,
+rows clipped to the panel) or, when the presents fall past t 1, no
+in-between at all. In that present both the leaving and the coming
+highlighted row are drawn in the 50/50 mix of the red and the grey, so
+the colour switch (a channel jump above 64) does not take here; the vertex
+colours were not traced. The radar's north marker and outline turning with
+the camera, and its noise ring while walking, show once per present. Off
+switches: `MGSPO_INTERPOLATION_THROUGH_FULL_CARRY`,
 `MGSPO_INTERPOLATION_NO_THROUGH_FLOW_CHECK`,
 `MGSPO_INTERPOLATION_NO_THROUGH_FOLLOW`. If artifacts remain, a live session
 with `MGSPO_TRACE_THROUGH=100000` prints each pair's 2D groups with their
