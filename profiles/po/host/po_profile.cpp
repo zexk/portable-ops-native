@@ -153,7 +153,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::match_rules::install_cipher(runtime, po::at(0x1BF684u) + 0x5E4u);
     mgs::install_camera(runtime, kCamera);
     mgs::world_bridge::install(runtime, po::at(0x2F7060u), kQuickEquip.settings);
-    mgs::install_camera_follow(runtime, kCameraUpdate, kOrbitYaw);
+    mgs::install_camera_follow(runtime, kCameraUpdate, kOrbitYaw, true);
     mgs::install_model_trace(runtime, po::at(0x45EA4u), po::at(0x45954u));
     mgs::install_camera_trace(runtime, kCameraUpdate);
     mgs::install_look(runtime, po::at(0x10A4D8u), po::at(0x1F0FD8u));

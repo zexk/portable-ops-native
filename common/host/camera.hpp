@@ -55,9 +55,12 @@ struct CameraState {
     // directly; 0 sends the mouse through the camera stick instead.
     std::uint32_t orbit_yaw = 0u;
     float orbit_turn = 0.0f;  // units the next camera update adds to it
+    float orbit_pitch_input = 0.0f;
+    bool orbit_pitch = false;
     // The player's input step ran since the last frame, so it takes what the
     // camera layer builds up (camera_frame).
     bool input_ran = false;
+    std::uint32_t input_player = 0u;
 };
 inline CameraState camera_state;
 
@@ -111,7 +114,20 @@ inline void set_action(psprecomp::Runtime &runtime, const psprecomp::AllegrexCon
     memory.store32(own, memory.load32(own) | bit);
 }
 
-inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::AllegrexContext &ctx, std::uint32_t player) {
+[[nodiscard]] inline bool third_person_strafe(psprecomp::GuestMemory &memory, std::uint32_t player) {
+    constexpr std::uint32_t l_button = 0x100u;
+    constexpr std::uint32_t directions = 0xf0u;
+    const std::uint32_t held = memory.load32(player + 0x724u);
+    if ((held & l_button) == 0u) return false;
+    // PO+ can enter the shared movement state even if L overlaps a
+    // look binding. A real first-person view still owns its stick swap.
+    if ((held & directions) != 0u && !action(memory, player, 0xbau)) return true;
+    const std::uint32_t globals = memory.load32(camera_state.addresses.globals);
+    return (held & memory.load32(globals + 0x6cu)) == 0u;
+}
+
+inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::AllegrexContext &ctx, std::uint32_t player,
+                              bool look) {
     auto &memory = runtime.memory();
     using portablekit::camera::Source;
     camera_state.input_ran = true;
@@ -124,7 +140,6 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // First-person look reads the stick's own direction and push (radial_aim),
     // so there it stays the stick as pushed; Camera speed is the third-person
     // camera's.
-    const bool look = action(memory, player, 0xbau) || action(memory, player, 7u);
     // What the camera could not take last frame (it turns at most 126 a frame)
     // comes first, so a quick swipe turns it as far, only over more frames.
     static float carried_yaw = 0.0f;
@@ -137,13 +152,16 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // A host's stock rules send it through the stick too.
     static const bool via_stick = portablekit::hle_extension::env("MOUSE_VIA_STICK") != nullptr;
     const bool direct_yaw = camera_state.orbit_yaw != 0u && !via_stick && !look && !match_rules::stock();
-    if (direct_yaw && mouse.yaw_degrees != 0.0f) match_rules::mouse_turn();
+    const bool direct_pitch = camera_state.orbit_pitch && !look && !match_rules::stock();
+    const float mouse_pitch = direct_pitch && !via_stick ? mouse.pitch_degrees : 0.0f;
+    if ((direct_yaw && mouse.yaw_degrees != 0.0f) || mouse_pitch != 0.0f) match_rules::mouse_turn();
     float orbit_degrees = direct_yaw ? mouse.yaw_degrees : 0.0f;
     // The stick turns the third-person camera through the camera stick, up to
     // the most it takes in a frame; what Camera speed asks beyond that turns
     // the orbit directly, as the mouse does.
     float stick_yaw = look ? 0.0f : held.yaw_degrees * kInputPerDegree;
-    const float stick_pitch = look ? 0.0f : std::clamp(held.pitch_degrees * kInputPerDegree, -126.0f, 126.0f);
+    const float wanted_pitch = look ? 0.0f : (held.pitch_degrees + mouse_pitch) * kInputPerDegree;
+    const float stick_pitch = std::clamp(wanted_pitch, -126.0f, 126.0f);
     if (direct_yaw && std::fabs(stick_yaw) > 126.0f) {
         orbit_degrees += (stick_yaw - std::copysign(126.0f, stick_yaw)) / kInputPerDegree;
         stick_yaw = std::copysign(126.0f, stick_yaw);
@@ -151,7 +169,7 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     stick_yaw = std::clamp(stick_yaw, -126.0f, 126.0f);
     const float motion_yaw = carried_yaw + (mouse.yaw_degrees - (direct_yaw ? mouse.yaw_degrees : 0.0f) + touch.yaw_degrees) *
                                                kInputPerDegree;
-    const float motion_pitch = carried_pitch + (mouse.pitch_degrees + touch.pitch_degrees) * kInputPerDegree;
+    const float motion_pitch = carried_pitch + (mouse.pitch_degrees - mouse_pitch + touch.pitch_degrees) * kInputPerDegree;
     carried_yaw = 0.0f;
     carried_pitch = 0.0f;
     const bool pushed = look ? (stick.yaw != 0.0f || stick.pitch != 0.0f) : (stick_yaw != 0.0f || stick_pitch != 0.0f);
@@ -204,11 +222,22 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // orbit's yaw grows to the left: a turn to the right lowers it.
     camera_state.orbit_turn =
         std::clamp(camera_state.orbit_turn - orbit_degrees * (65536.0f / 360.0f), -32768.0f, 32768.0f);
+    if (direct_pitch)
+        camera_state.orbit_pitch_input += wanted_pitch - stick_pitch;
 }
 
 // Before the camera update: the mouse's yaw onto the orbit, whole units, the
 // rest kept. The orbit step then applies the stage's limits to the result.
 inline void turn_orbit(psprecomp::GuestMemory &memory, std::uint32_t camera) {
+    const float pitch = std::exchange(camera_state.orbit_pitch_input, 0.0f);
+    if (pitch != 0.0f && memory.contains(camera, 0x400u) && memory.load32(camera + 0x308u) == 3u) {
+        const auto read = [&](std::uint32_t offset) { return std::bit_cast<float>(memory.load32(camera + offset)); };
+        // Same scale and inversion as the stage's pitch integrator. Its own
+        // update adds the stick's remaining turn and applies the stage limits.
+        const float direction = memory.load32(camera + 0x4cu) == 0u ? -1.0f : 1.0f;
+        const float next = read(0x330u) + pitch * direction * read(0x70u) / 4608.0f;
+        memory.store32(camera + 0x330u, std::bit_cast<std::uint32_t>(next));
+    }
     const float whole = std::trunc(camera_state.orbit_turn);
     if (whole == 0.0f || camera_state.orbit_yaw == 0u || !memory.contains(camera, 0x400u)) return;
     camera_state.orbit_turn -= whole;
@@ -228,14 +257,6 @@ inline void turn_orbit(psprecomp::GuestMemory &memory, std::uint32_t camera) {
     const std::uint32_t globals = memory.load32(camera_state.addresses.globals);
     if ((memory.load32(globals + 4u) & 0x80000u) != 0u) return false;
     return (memory.load32(player + 0x724u) & memory.load32(globals + 0x6cu)) != 0u || !flag(0x4fu);
-}
-
-[[nodiscard]] inline bool third_person_strafe(psprecomp::GuestMemory &memory, std::uint32_t player) {
-    constexpr std::uint32_t l_button = 0x100u;
-    const std::uint32_t held = memory.load32(player + 0x724u);
-    if ((held & l_button) == 0u) return false;
-    const std::uint32_t globals = memory.load32(camera_state.addresses.globals);
-    return (held & memory.load32(globals + 0x6cu)) == 0u;
 }
 
 // The movement stick (+0x730..) and the camera stick (+0x73c..) trade places:
@@ -298,16 +319,19 @@ inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContex
     camera_state.player_input(rt, ctx);
     analog_stalk::after(memory, player);
     const portablekit::settings::Settings &settings = portablekit::settings::current();
-    if (settings.analog_camera) feed_camera_stick(static_cast<psprecomp::Runtime &>(rt), ctx, player);
+    const bool strafing = third_person_strafe(memory, player);
+    const bool look = !strafing && (action(memory, player, 0xbau) || action(memory, player, 7u));
+    if (settings.analog_camera) feed_camera_stick(static_cast<psprecomp::Runtime &>(rt), ctx, player, look);
     // The native locomotion path also tests action 7 when L is held.
     // Keep the stick records in their native order during third-person strafing.
     const bool swapped = first_person_swapped(memory, player);
-    if (settings.swap_sticks_first_person && swapped && !third_person_strafe(memory, player))
+    if (settings.swap_sticks_first_person && swapped && !strafing)
         swap_sticks(memory, player);
+    camera_state.input_player = player;
     if (player == aim_player) aim_share[0] = aim_share[1] = 1.0f;
     // <prefix>_NO_RADIAL_AIM keeps the game's own first-person response.
     static const bool radial = portablekit::hle_extension::env("NO_RADIAL_AIM") == nullptr;
-    if (!action(memory, player, 0xbau) && !action(memory, player, 7u)) return;
+    if (!look) return;
     const std::uint32_t bytes = player + (swapped ? 0x732u : 0x73eu);
     // <prefix>_TRACE_AIM: both sticks as the game left them and the look stick after the rewrite.
     static const bool trace = portablekit::hle_extension::env("TRACE_AIM") != nullptr;
@@ -474,19 +498,29 @@ inline CameraFollowState camera_follow_state;
 // another unit of the stage module), so the rule is restored when the guest
 // function has really returned, not when the first unit hands control back.
 inline void camera_update(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
-    world_bridge::set_camera(ctx.gpr[4]);
+    const auto camera = ctx.gpr[4];
+    world_bridge::set_camera(camera);
     auto &update = camera_follow_state.update;
     if (update.inner) {
         update.around(rt, ctx, {});
         return;
     }
-    turn_orbit(static_cast<psprecomp::Runtime &>(rt).memory(), ctx.gpr[4]);
+    auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
+    const auto player = std::exchange(camera_state.input_player, 0u);
+    static const bool coast = portablekit::hle_extension::env("CAMERA_COAST") != nullptr;
+    if (!coast && memory.contains(camera, 0x330u) && memory.contains(player, 0x740u)) {
+        const auto yaw = static_cast<std::int8_t>(memory.load8(player + 0x73eu));
+        // The orbit applies a 64-unit dead zone before adding input to its
+        // damped yaw velocity. Clear that velocity on entering the dead zone.
+        if (yaw >= -64 && yaw <= 64 && memory.load32(camera + 0x2f8u) != 0u)
+            memory.store32(camera + 0x32cu, 0u);
+    }
+    turn_orbit(memory, camera);
     if (portablekit::settings::current().camera_follow) {
         update.original(rt, ctx);
         return;
     }
-    auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
-    const std::uint32_t rule = ctx.gpr[4] + 0x68u;
+    const std::uint32_t rule = camera + 0x68u;
     const std::uint32_t stage_rule = memory.load32(rule);
     memory.store32(rule, 0u);
     update.around(rt, ctx, [rule, stage_rule](psprecomp::Runtime &runtime, std::uint32_t) {
@@ -496,9 +530,12 @@ inline void camera_update(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexConte
 
 // `orbit_yaw`: the camera's orbit yaw offset, for the mouse to turn it
 // directly (turn_orbit); 0 where it is not known.
-inline void install_camera_follow(psprecomp::Runtime &runtime, std::uint32_t update, std::uint32_t orbit_yaw = 0u) {
+inline void install_camera_follow(psprecomp::Runtime &runtime, std::uint32_t update, std::uint32_t orbit_yaw = 0u,
+                                  bool orbit_pitch = false) {
     if (!camera_follow_state.update.install(runtime, update, &camera_update, "mgs_camera_update")) return;
     camera_state.orbit_yaw = orbit_yaw;
+    camera_state.orbit_pitch = orbit_pitch;
+    camera_state.orbit_pitch_input = 0.0f;
     std::cout << "[camera-follow] the camera's follow rule is controlled at update 0x" << std::hex
               << update << std::dec << std::endl;
 }
@@ -517,8 +554,23 @@ inline void install_camera_follow_in_module(psprecomp::Runtime &runtime, std::ui
         default: return word;
         }
     };
-    if (const auto found = find_shape(code, kCameraUpdateShape, relocated_out))
-        install_camera_follow(runtime, base + *found);
+    if (const auto found = find_shape(code, kCameraUpdateShape, relocated_out)) {
+        // The PO+ orbit integrates the same yaw field as PO. Match the
+        // integrator with only its addresses of static constants masked.
+        constexpr std::uint32_t orbit[] = {
+            0xc48102f8u, 0x3c020000u, 0xc482032cu, 0x46000842u, 0xc4400000u,
+            0x3c020000u, 0xc4830070u, 0x46000842u, 0xc4400000u, 0x94820328u,
+            0x46001082u, 0x46030842u, 0x46011080u, 0x4600100du, 0xe482032cu};
+        const auto orbit_shape = [](std::uint32_t word) {
+            const auto high = word & 0xffff0000u;
+            return high == 0x3c020000u || high == 0xc4400000u ? high : word;
+        };
+        constexpr std::uint32_t pitch[] = {
+            0xc48102fcu, 0x3c020000u, 0xc4830070u, 0x46000842u, 0xc4400000u,
+            0xc4840330u, 0xc482008cu, 0x46000842u, 0xc4800088u};
+        install_camera_follow(runtime, base + *found, find_shape(code, orbit, orbit_shape) ? 0x328u : 0u,
+                              find_shape(code, pitch, orbit_shape).has_value());
+    }
 }
 
 // The look component's first twelve instructions, branch offsets removed. PO+
