@@ -59,11 +59,19 @@ Both games have **Game > Startup** toggles for skipping the logos and opening
 movie. **Game > Controls > Analog stalking** (off by default) stalks while the
 movement stick is tilted only slightly; it is checked in PO, not yet in PO+.
 
-**Game > Controls > Quick equip** (off by default; PO+ not yet checked in a
-mission) gives the D-pad to the four inventory slots: a direction equips that
+Third-person camera yaw stops when the camera stick returns to its dead zone.
+Set `MGSPO_CAMERA_COAST=1` or `MGSPOP_CAMERA_COAST=1` to restore the
+original deceleration.
+Camera speed and mouse sensitivity apply on both axes of the
+third-person orbit, within the stage's camera limits. PO+ uses the
+extended range where the stage's orbit routines are recognized.
+
+**Game > Controls > Quick equip** (off by default) gives the D-pad to the
+four inventory slots: a direction equips that
 slot without the item wheel.
 Holding a direction, L drops the slot's item and R sends it to base with a
-soldier who can deliver. The D-pad no longer turns the camera.
+soldier who can deliver. The D-pad no longer turns the camera. Slot select,
+drop, send and refusal were verified live in PO+ US 1.01 (ULUS-10290).
 
 **Game > Difficulty** (the save's own by default) plays at the game's own
 Easy, Normal or Extreme whatever the save was started on. Saves keep their
