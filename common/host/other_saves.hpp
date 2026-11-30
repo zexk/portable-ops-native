@@ -29,7 +29,8 @@
 // The EU (ULES-00645 1.01) and JP (ULJM-05193 1.02) titles ask the same way
 // for their own region's releases: ULES00008, ULES00284, ULES00382 and
 // ULES00645201; ULJM05001, ULJM05047, ULJM05150 and ULJM05193201 (read from
-// each title's scenario, not checked live).
+// each title's scenario; both asked for and got all four live on 2026-11-30,
+// admission untried without a cleared save).
 
 #include "install/user_data.hpp"
 #include "save_data/save_transfer.hpp"

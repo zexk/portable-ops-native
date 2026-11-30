@@ -67,8 +67,6 @@ contacts an external service.
 
 - `mpo-server` stores account passwords in plain text and implements part of
   the protocol; it is not a production server.
-- GAME SHARING (PO title menu) opens the FREE VS ad hoc menu on native
-  builds. In-game selection and return to title still need a live check.
 - An installed executable with an unknown hash runs under the interpreter;
   the missing-data check at start is not an integrity check.
 - Short interpreted sequences remain when a stage starts.
