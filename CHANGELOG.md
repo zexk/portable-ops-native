@@ -8,10 +8,12 @@
   and refused logins no longer log the password proof. Ten failed logins
   or password checks, or ten new accounts, from one address pause it for
   ten minutes. Changing or deleting a password ends the account's session.
-- `mpo-server` stays responsive: a client that stops reading holds the
-  server up five seconds at most, silent connections close (web after 20 s,
-  game after 10 minutes; the game's keepalive comes every 50 s), and one
-  address may hold 32 connections. Trades are saved atomically.
+- `mpo-server` stays responsive: a client that stops reading, or reads a
+  trickle, holds the server up five seconds at most; a web request must
+  arrive whole within 20 s, its headers under 8 KiB; silent game connections
+  close after 10 minutes (the game's keepalive comes every 50 s); one
+  address may hold 32 connections. Unknown messages log their first 64
+  bytes only. Trades are saved atomically.
 - `mpo-server` Cyber-Survival: the Commander's careers change the battle
   (Athlete more attacks, Doctor stronger healing, Spy weakens the
   opponents, and 18 more; PO uses the six its game sends), and so do the

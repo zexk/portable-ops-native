@@ -66,12 +66,14 @@ typedef int sock_t;
 #define MAX_CLIENTS 200
 #define MAX_CLIENTS_PER_ADDRESS 32 /* a household or LAN party behind one address */
 #define BUFFER_SIZE (24 + 65535 + 1)
-/* The loop serves everyone in turn, so a peer that stops reading may hold it
- * up this long per send at most. */
+/* The loop serves everyone in turn, so a peer that stops reading, or reads a
+ * trickle, may hold it up this long per turn at most. */
 #define SEND_TIMEOUT 5
-/* Seconds of silence before a connection is closed: a web request is sent at
- * once; the game's connections send a keepalive (0005) about every 50 s. */
+/* A web request must arrive whole within WEB_IDLE seconds of connecting, its
+ * headers within WEB_HEAD bytes. A game connection is closed after GAME_IDLE
+ * seconds of silence; the game sends a keepalive (0005) about every 50 s. */
 #define WEB_IDLE 20
+#define WEB_HEAD 8192
 #define GAME_IDLE 600
 
 #ifndef MPO_SERVER_EMBEDDED
@@ -150,6 +152,15 @@ static const char *printable(const char *text) {
         out[n] = iscntrl((unsigned char)text[n]) ? '?' : text[n];
     out[n] = 0;
     return out;
+}
+
+/* An unknown message's payload for the log: its start, as anyone may send one. */
+static void print_payload(const uint8_t *p, size_t n) {
+    for (size_t i = 0; i < n && i < 64; i++)
+        printf("%02x", p[i]);
+    if (n > 64)
+        printf("... (%zu bytes)", n);
+    printf("\n");
 }
 
 /* A NUL-terminated field of `size` bytes in a zeroed buffer. */
@@ -653,7 +664,9 @@ static struct {
     unsigned count;
 } auth_events[64];
 
-static unsigned *auth_counter(const char *ip) {
+/* The address's counter; a new one, in place of the oldest, only when `add`,
+ * so checks alone never push a blocked address out. */
+static unsigned *auth_counter(const char *ip, int add) {
     const time_t now = time(NULL);
     size_t oldest = 0;
     for (size_t i = 0; i < sizeof auth_events / sizeof *auth_events; i++) {
@@ -665,17 +678,20 @@ static unsigned *auth_counter(const char *ip) {
         if (auth_events[i].start < auth_events[oldest].start)
             oldest = i;
     }
+    if (!add)
+        return NULL;
     snprintf(auth_events[oldest].ip, sizeof auth_events[oldest].ip, "%s", ip);
     auth_events[oldest].start = now, auth_events[oldest].count = 0;
     return &auth_events[oldest].count;
 }
 
 static int auth_blocked(const char *ip) {
-    return *auth_counter(ip) >= AUTH_LIMIT;
+    const unsigned *count = auth_counter(ip, 0);
+    return count && *count >= AUTH_LIMIT;
 }
 
 static void auth_note(const char *ip) {
-    ++*auth_counter(ip);
+    ++*auth_counter(ip, 1);
 }
 
 /* Deletes the account, or with a new password changes it. A deleted account
@@ -1059,9 +1075,17 @@ static game_t *game_by_id(uint32_t id) {
     return NULL;
 }
 
+/* The end of the current client's turn (serve); 0 for none. Every reply goes
+ * to the client whose input is being handled. */
+static time_t send_deadline;
+
 static void send_all(sock_t fd, const void *data, size_t n) {
     const char *p = data;
     while (n) {
+        if (send_deadline && time(NULL) >= send_deadline) {
+            shutdown(fd, SHUT_RDWR); /* still reading too slowly */
+            return;
+        }
 #ifdef MSG_NOSIGNAL
         int sent = send(fd, p, (int)n, MSG_NOSIGNAL); /* a game hosting it must not get SIGPIPE */
 #else
@@ -1810,8 +1834,10 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         game_start_round(g, 0);
         if (!room_settings_save(g))
             fprintf(stderr, "lobby %s: cannot save room settings\n", c->peer);
-        printf("lobby %s %s game %u '%.16s' by %s%s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
-               (char *)plain, c->user->player,
+        char room[17] = {0};
+        memcpy(room, plain, 16);
+        printf("lobby %s %s game %u '%s' by %s%s\n", c->peer, g->original ? "ORIGINAL" : "+", g->id,
+               printable(room), c->user->player,
                !g->native ? "" : g->host_flags & NATIVE_STOCK ? ", native, stock rules" : ", native, extras allowed");
         send_u32(c, command + 1, 0);
     } else if (command == 0x4b12 || command == 0x4312) {
@@ -1920,9 +1946,7 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
     } else if (command >= 0x4000 && command < 0x5000 && command % 2 == 0) {
         /* Not understood yet: answer "ok" with nothing, and say so. */
         printf("lobby %s auto-reply %04x to %04x ", c->peer, command + 1, command);
-        for (size_t i = 0; i < length; i++)
-            printf("%02x", payload[i]);
-        printf("\n");
+        print_payload(payload, length);
         send_message(c, command + 1, reply, 0x100);
     } else {
         return 0;
@@ -1955,9 +1979,7 @@ static int game_input(client_t *c) {
             send_message(c, 0x0005, NULL, 0);
         } else if (!HANDLERS[c->kind](c, command, m + 24, length)) {
             printf("%s %s unhandled %04x ", KIND_NAMES[c->kind], c->peer, command);
-            for (size_t i = 0; i < length; i++)
-                printf("%02x", m[24 + i]);
-            printf("\n");
+            print_payload(m + 24, length);
         }
         memmove(m, m + 24 + length, c->have -= 24 + length);
     }
@@ -3710,7 +3732,7 @@ static void match_rankings(client_t *c, int plus, const char *form, uint32_t now
 static int web_input(client_t *c) {
     char *request = (char *)c->buffer, *end = strstr(request, "\r\n\r\n");
     if (!end)
-        return 1;
+        return c->have < WEB_HEAD; /* each piece rescans the headers */
     size_t body_at = end + 4 - request, body_length = 0;
     for (char *line = strstr(request, "\r\n"); line && line < end; line = strstr(line + 2, "\r\n"))
         if (!strncasecmp(line + 2, "Content-Length:", 15))
@@ -3985,15 +4007,16 @@ static void serve(const sock_t listeners[4], sock_t udp) {
                 if (n > 0) {
                     c->have += n;
                     c->buffer[c->have] = 0;
-                    c->seen = now;
+                    if (c->kind != WEB) c->seen = now; /* a web request has WEB_IDLE in all */
                 } else if (n == 0) {
                     n = -1; /* closed by the peer */
                 }
-            } else if (now - c->seen < (c->kind == WEB ? WEB_IDLE : GAME_IDLE)) {
-                continue;
-            } else {
-                n = -1; /* silent too long */
             }
+            if (n >= 0 && now - c->seen >= (c->kind == WEB ? WEB_IDLE : GAME_IDLE))
+                n = -1; /* silent, or trickling, too long */
+            else if (n == 0)
+                continue;
+            send_deadline = time(NULL) + SEND_TIMEOUT;
             if (n < 0 || !(c->kind == WEB ? web_input(c) : game_input(c)) || c->have == BUFFER_SIZE - 1) {
                 if (c->kind == WEB) {
                     closesocket(c->fd);
