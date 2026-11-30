@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `mpo-server` security: Online Trade no longer accepts an empty session
+  for an account that has not logged in since the server started. Logins
+  need a fresh challenge each try, secrets are compared in constant time,
+  and refused logins no longer log the password proof. Ten failed logins
+  or password checks, or ten new accounts, from one address pause it for
+  ten minutes. Changing or deleting a password ends the account's session.
+- `mpo-server` stays responsive: a client that stops reading holds the
+  server up five seconds at most, silent connections close (web after 20 s,
+  game after 10 minutes; the game's keepalive comes every 50 s), and one
+  address may hold 32 connections. Trades are saved atomically.
 - `mpo-server` Cyber-Survival: the Commander's careers change the battle
   (Athlete more attacks, Doctor stronger healing, Spy weakens the
   opponents, and 18 more; PO uses the six its game sends), and so do the

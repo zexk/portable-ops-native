@@ -27,6 +27,7 @@
 #define strncasecmp _strnicmp
 #define strcasecmp _stricmp
 #define make_dir(path) _mkdir(path)
+#define SHUT_RDWR SD_BOTH
 typedef SOCKET sock_t;
 typedef int socklen_t;
 #else
@@ -63,7 +64,15 @@ typedef int sock_t;
 /* The bit SaveMGO's plugin sets on the user id in the lobby join (savempo.hpp). */
 #define SAVEMPO_MARK 0x10000000u
 #define MAX_CLIENTS 200
+#define MAX_CLIENTS_PER_ADDRESS 32 /* a household or LAN party behind one address */
 #define BUFFER_SIZE (24 + 65535 + 1)
+/* The loop serves everyone in turn, so a peer that stops reading may hold it
+ * up this long per send at most. */
+#define SEND_TIMEOUT 5
+/* Seconds of silence before a connection is closed: a web request is sent at
+ * once; the game's connections send a keepalive (0005) about every 50 s. */
+#define WEB_IDLE 20
+#define GAME_IDLE 600
 
 #ifndef MPO_SERVER_EMBEDDED
 static const char USAGE[] =
@@ -124,6 +133,25 @@ static uint32_t get_le32(const uint8_t *p) {
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+/* memcmp for secrets: the time taken does not depend on where they differ. */
+static int same_bytes(const void *a, const void *b, size_t n) {
+    const volatile uint8_t *x = a, *y = b;
+    uint8_t d = 0;
+    for (size_t i = 0; i < n; i++)
+        d |= x[i] ^ y[i];
+    return d == 0;
+}
+
+/* Client text for the log: control characters become '?'. */
+static const char *printable(const char *text) {
+    static char out[256];
+    size_t n = 0;
+    for (; text[n] && n < sizeof out - 1; n++)
+        out[n] = iscntrl((unsigned char)text[n]) ? '?' : text[n];
+    out[n] = 0;
+    return out;
+}
+
 /* A NUL-terminated field of `size` bytes in a zeroed buffer. */
 static void put_fixed(uint8_t *dst, const char *text, size_t size) {
     size_t n = strlen(text);
@@ -138,10 +166,11 @@ static void random_bytes(uint8_t *out, size_t n) {
         out[i] = (uint8_t)v;
     }
 #else
-    FILE *f = fopen("/dev/urandom", "rb");
+    static FILE *f; /* kept open: one open per login otherwise */
+    if (!f && (f = fopen("/dev/urandom", "rb")))
+        setvbuf(f, NULL, _IONBF, 0); /* no random bytes left in a buffer */
     if (!f || fread(out, 1, n, f) != n)
         die("/dev/urandom");
-    fclose(f);
 #endif
 }
 
@@ -355,11 +384,16 @@ static uint8_t *read_file(const char *path, size_t *size) {
     if (!f)
         return NULL;
     size_t capacity = 4096, n = 0, got;
-    uint8_t *data = malloc(capacity + 1);
-    while ((got = fread(data + n, 1, capacity - n, f)) > 0)
-        if ((n += got) == capacity)
-            data = realloc(data, (capacity *= 2) + 1);
+    uint8_t *data = malloc(capacity + 1), *grown;
+    while (data && (got = fread(data + n, 1, capacity - n, f)) > 0)
+        if ((n += got) == capacity) {
+            if (!(grown = realloc(data, (capacity *= 2) + 1)))
+                free(data);
+            data = grown;
+        }
     fclose(f);
+    if (!data)
+        return NULL;
     data[n] = 0;
     if (size)
         *size = n;
@@ -602,16 +636,60 @@ static user_t *user_by_id(uint32_t id) {
     return NULL;
 }
 
+/* The session token from the account login. A user without one (no login
+ * since the server started) matches nothing, not 16 zero bytes. */
+static int token_matches(const user_t *user, const uint8_t *token) {
+    return user && user->token[0] && same_bytes(user->token, token, 16);
+}
+
+/* Failed logins and password checks, and new accounts, per address: past
+ * AUTH_LIMIT within AUTH_WINDOW seconds, the address is refused until the
+ * window ends. Slows password guessing and account spam. */
+#define AUTH_LIMIT 10
+#define AUTH_WINDOW 600
+static struct {
+    char ip[16];
+    time_t start;
+    unsigned count;
+} auth_events[64];
+
+static unsigned *auth_counter(const char *ip) {
+    const time_t now = time(NULL);
+    size_t oldest = 0;
+    for (size_t i = 0; i < sizeof auth_events / sizeof *auth_events; i++) {
+        if (!strcmp(auth_events[i].ip, ip)) {
+            if (now - auth_events[i].start >= AUTH_WINDOW)
+                auth_events[i].start = now, auth_events[i].count = 0;
+            return &auth_events[i].count;
+        }
+        if (auth_events[i].start < auth_events[oldest].start)
+            oldest = i;
+    }
+    snprintf(auth_events[oldest].ip, sizeof auth_events[oldest].ip, "%s", ip);
+    auth_events[oldest].start = now, auth_events[oldest].count = 0;
+    return &auth_events[oldest].count;
+}
+
+static int auth_blocked(const char *ip) {
+    return *auth_counter(ip) >= AUTH_LIMIT;
+}
+
+static void auth_note(const char *ip) {
+    ++*auth_counter(ip);
+}
+
 /* Deletes the account, or with a new password changes it. A deleted account
  * keeps its id in accounts.txt, so it is never given out again; its other
  * records are left behind and ignored. */
 static enum account_status change_account(const char *login, const char *password, const char *new_password) {
     user_t *user = user_by_name(login);
-    if (!user || strcmp(user->password, password))
+    if (!user || strlen(user->password) != strlen(password) ||
+        !same_bytes(user->password, password, strlen(password)))
         return ACCOUNT_WRONG_PASSWORD;
     if (new_password && !account_field(new_password, 6, 15))
         return ACCOUNT_FAILED;
     user_t before = *user;
+    memset(user->token, 0, sizeof user->token); /* sessions end with the old password */
     if (new_password) {
         strcpy(user->password, new_password);
     } else {
@@ -939,6 +1017,7 @@ typedef struct {
     uint8_t lan[18];  /* from 4700: LAN address[16], u16 game port */
     int original;     /* speaks PO's forms: PO, or PO+ in its ORIGINAL modes */
     uint32_t joining;
+    time_t seen;      /* last data received */
 } client_t;
 
 static client_t clients[MAX_CLIENTS];
@@ -988,8 +1067,12 @@ static void send_all(sock_t fd, const void *data, size_t n) {
 #else
         int sent = send(fd, p, (int)n, 0);
 #endif
-        if (sent <= 0)
-            return; /* the receive side notices and closes */
+        if (sent <= 0) {
+            /* Gone, or not reading within SEND_TIMEOUT: end it so the receive
+             * side closes it, rather than send to it again. */
+            shutdown(fd, SHUT_RDWR);
+            return;
+        }
         p += sent, n -= sent;
     }
 }
@@ -1118,30 +1201,33 @@ static int account(client_t *c, uint16_t command, const uint8_t *payload, size_t
          * (seen: a login as "posnake"/"portable1" hashed "POSNAKE"/"PORTABLE1"),
          * so the password in capitals is accepted too. */
         int ok = 0;
+        const char *why = "no such account";
         if (local_mode) {
             /* One player on his own computer: the login names his account. */
             if (!user && register_user(name, "LOCALPLAY", name, 0) == ACCOUNT_OK)
                 user = user_by_name(name);
             ok = user != NULL;
+        } else if (auth_blocked(c->ip)) {
+            why = "too many failures from this address";
+        } else if (c->challenge_length != 16) {
+            why = "no challenge"; /* without one the proof could be replayed */
         } else if (user && length >= 32) {
             char upper[sizeof user->password];
             size_t n = strlen(user->password);
             for (size_t i = 0; i <= n; i++)
                 upper[i] = (char)toupper((unsigned char)user->password[i]);
             hmac_md5(expected, name, strlen(name), c->challenge, c->challenge_length, user->password, n);
-            ok = !memcmp(expected, plain + 16, 16);
+            ok = same_bytes(expected, plain + 16, 16);
             hmac_md5(expected, name, strlen(name), c->challenge, c->challenge_length, upper, n);
-            ok |= !memcmp(expected, plain + 16, 16);
+            ok |= same_bytes(expected, plain + 16, 16);
+            why = "wrong password";
         }
+        c->challenge_length = 0; /* one attempt per challenge */
         if (!ok) {
-            printf("account %s login refused for '%s' (%s; %zu bytes, hash ", c->peer, name,
-                   !user ? "no such account" : "wrong password", length);
-            for (int i = 16; i < 32; i++)
-                printf("%02x", plain[i]);
-            printf(", challenge ");
-            for (size_t i = 0; i < c->challenge_length; i++)
-                printf("%02x", c->challenge[i]);
-            printf(")\n");
+            /* Not the proof or the challenge: with both, the password can be guessed offline. */
+            printf("account %s login refused for '%s' (%s)\n", c->peer, printable(name), why);
+            if (!local_mode)
+                auth_note(c->ip);
             put_u32(reply, 0xFFFFFFFF);
             send_message(c, 0x3004, reply, sizeof reply);
             return 1;
@@ -1151,7 +1237,7 @@ static int account(client_t *c, uint16_t command, const uint8_t *payload, size_t
         for (int i = 0; i < 16; i++)
             user->token[i] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[letters[i] % 52];
         c->user = user;
-        printf("account %s login '%s' id %u\n", c->peer, name, user->id);
+        printf("account %s login '%s' id %u\n", c->peer, printable(name), user->id);
         memcpy(reply + 4, user->token, 16);
         send_message(c, 0x3004, reply, sizeof reply);
     } else if ((command == 0x3840 || command == 0x3040) && c->user) {
@@ -1629,7 +1715,7 @@ static int lobby(client_t *c, uint16_t command, const uint8_t *payload, size_t l
         blowfish(plain, 24, 1);
         uint32_t user_id = get_u32(plain) & ~SAVEMPO_MARK;
         user_t *user = user_by_id(user_id);
-        if (!user || !user->token[0] || memcmp(user->token, plain + 4, 16)) {
+        if (!token_matches(user, plain + 4)) {
             printf("lobby %s join refused for id %u\n", c->peer, user_id);
             put_u32(reply, 0xFFFFFFFF);
             send_message(c, 0x3004, reply, 256);
@@ -1983,13 +2069,18 @@ static void account_request(client_t *c, const char *page, char *form, size_t le
         values[i] = value;
         form = next;
     }
-    if (!values[0] || !values[1])
+    if (!values[0] || !values[1] || (!local_mode && auth_blocked(c->ip)))
         goto reply;
     if (registering && values[2] && values[3] && !values[4] &&
-        (!strcmp(values[3], "10") || !strcmp(values[3], "15")))
+        (!strcmp(values[3], "10") || !strcmp(values[3], "15"))) {
         result = register_user(values[0], values[1], values[2], 1);
-    else if (!registering && !values[2] && !values[3] && (values[4] == NULL) == deleting)
+        if (result == ACCOUNT_OK && !local_mode)
+            auth_note(c->ip);
+    } else if (!registering && !values[2] && !values[3] && (values[4] == NULL) == deleting) {
         result = change_account(values[0], values[1], values[4]);
+        if (result == ACCOUNT_WRONG_PASSWORD && !local_mode)
+            auth_note(c->ip);
+    }
 reply:;
     char status[16];
     snprintf(status, sizeof status, "%d\n", (int)result);
@@ -2142,15 +2233,19 @@ static void trade_settle(trade_t *a, const trade_t *b) {
 static void trades_save(void) {
     char path[1200], part[1210];
     snprintf(path, sizeof path, "%s/trades.bin", data_dir);
-    snprintf(part, sizeof part, "%s.part", path);
-    FILE *f = fopen(part, "wb");
-    if (!f || fwrite(TRADES_MAGIC, 4, 1, f) != 1 || fwrite(&next_trade, sizeof next_trade, 1, f) != 1 ||
-        fwrite(trades, sizeof *trades, (size_t)trade_count, f) != (size_t)trade_count || fclose(f)) {
+    FILE *f = open_private_part(path, part, sizeof part);
+    if (!f) {
         printf("web trades: cannot save %s\n", path);
         return;
     }
-    remove(path); /* Windows rename does not replace */
-    rename(part, path);
+    int ok = fwrite(TRADES_MAGIC, 4, 1, f) == 1 && fwrite(&next_trade, sizeof next_trade, 1, f) == 1 &&
+             fwrite(trades, sizeof *trades, (size_t)trade_count, f) == (size_t)trade_count;
+    if (fclose(f)) ok = 0;
+    if (ok) ok = replace_file(part, path); /* the old file stays whole until then */
+    if (!ok) {
+        remove(part);
+        printf("web trades: cannot save %s\n", path);
+    }
 }
 
 static void trades_load(void) {
@@ -2181,7 +2276,7 @@ static int trade_request(client_t *c, const char *name, char *form, mpo_release 
     uint32_t user_id = n >= 4 ? get_le32(body) & ~SAVEMPO_MARK : 0;
     user_t *user = user_by_id(user_id);
     const uint8_t *token = body + (up ? 4 + 16 : 4);
-    if (!user || n < (up ? 0x24 + 0x20 + 4 * TRADE_RECORD : 4 + 16 + 4) || memcmp(user->token, token, 16)) {
+    if (n < (up ? 0x24 + 0x20 + 4 * TRADE_RECORD : 4 + 16 + 4) || !token_matches(user, token)) {
         printf("web trade %s refused (%zu bytes)\n", name, n);
         web_binary_reply(c, -1, NULL, 0);
         return 1;
@@ -3501,7 +3596,7 @@ static int cyber_request(client_t *c, const char *path, const char *name, char *
     const size_t expected = up ? (plus ? CYBER_SENT_SIZE : CYBER_PO_TEAM_AT + 4 * CYBER_PO_SENT_SLOT) : rank ? 30 : 24;
     user_t *user = n == expected ? user_by_id(get_le32(body + (rank ? 10 : 0)) & ~SAVEMPO_MARK) : NULL;
     const size_t token_at = up ? 4 : rank ? 14 : 8;
-    if (!user || !user->token[0] || memcmp(user->token, body + token_at, 16) ||
+    if (!token_matches(user, body + token_at) ||
         (release != MPO_RELEASE_UNKNOWN && (release >= MPO_POP_US) != plus)) {
         web_binary_reply(c, -1, NULL, 0);
         return 1;
@@ -3642,7 +3737,7 @@ static int web_input(client_t *c) {
         } else if (!cyber_request(c, path, name, request + body_at, release,
                                   local_mode && query && strstr(query, "instant=1")) &&
                    !trade_request(c, name, request + body_at, release >= MPO_POP_US ? release : MPO_RELEASE_UNKNOWN)) {
-            printf("web POST %s\n", path);
+            printf("web POST %s\n", printable(path));
             web_reply(c, "404 Not Found", "", 0, binary);
         }
     } else if (!strcmp(method, "GET") && starts(name, "policy")) {
@@ -3655,6 +3750,10 @@ static int web_input(client_t *c) {
          * 16 zero bytes, then the words, one per line. */
         char *words = (char *)content("ngwords.txt", &size);
         uint8_t *list = calloc(24 + size + 1, 1);
+        if (!list) {
+            free(words);
+            return 0;
+        }
         size_t n = 24;
         uint32_t count = 0;
         for (char *w = words ? strtok(words, " \t\r\n") : NULL; w; w = strtok(NULL, " \t\r\n")) {
@@ -3673,7 +3772,8 @@ static int web_input(client_t *c) {
     } else if (!strcmp(method, "GET") && starts(name, "online_faq") && (data = content("faq.txt", &size))) {
         web_reply(c, "200 OK", data, size, "text/plain");
     } else {
-        printf("web not found %s %s\n", method, path);
+        printf("web not found %s", printable(method));
+        printf(" %s\n", printable(path)); /* printable's buffer is shared */
         web_reply(c, "404 Not Found", "", 0, binary);
     }
     free(data);
@@ -3828,7 +3928,7 @@ static void serve(const sock_t listeners[4], sock_t udp) {
             FD_SET(clients[i].fd, &ready);
             top = clients[i].fd > top ? clients[i].fd : top;
         }
-        struct timeval timeout = {30, 0};
+        struct timeval timeout = {5, 0}; /* also how often idle connections are looked at */
         if (select((int)top + 1, &ready, NULL, NULL, &timeout) < 0) {
 #ifndef _WIN32
             if (errno == EINTR)
@@ -3838,6 +3938,7 @@ static void serve(const sock_t listeners[4], sock_t udp) {
                 return; /* inside a game: stop serving, never end the game */
             die("select");
         }
+        const time_t now = time(NULL);
         cyber_tick(cyber_now());
         if (FD_ISSET(udp, &ready))
             stun(udp);
@@ -3849,28 +3950,51 @@ static void serve(const sock_t listeners[4], sock_t udp) {
             sock_t fd = accept(listeners[k], (struct sockaddr *)&from, &length);
             if (fd == INVALID_SOCKET)
                 continue;
-            if (client_count == MAX_CLIENTS) {
+            const char *ip = inet_ntoa(from.sin_addr);
+            int same = 0;
+            for (int i = 0; i < client_count; i++)
+                same += !strcmp(clients[i].ip, ip);
+            uint8_t *buffer = NULL;
+            if (client_count == MAX_CLIENTS || same >= MAX_CLIENTS_PER_ADDRESS ||
+#ifndef _WIN32
+                fd >= FD_SETSIZE ||  /* FD_SET past the set is undefined */
+#endif
+                !(buffer = malloc(BUFFER_SIZE))) {
                 closesocket(fd);
                 continue;
             }
+#ifdef _WIN32
+            DWORD send_timeout = SEND_TIMEOUT * 1000;
+#else
+            struct timeval send_timeout = {SEND_TIMEOUT, 0};
+#endif
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&send_timeout, sizeof send_timeout);
             client_t *c = &clients[client_count++];
             memset(c, 0, sizeof *c);
-            c->fd = fd, c->kind = (enum kind)k, c->buffer = malloc(BUFFER_SIZE);
-            snprintf(c->peer, sizeof c->peer, "%s:%u", inet_ntoa(from.sin_addr), ntohs(from.sin_port));
-            snprintf(c->ip, sizeof c->ip, "%s", inet_ntoa(from.sin_addr));
+            c->fd = fd, c->kind = (enum kind)k, c->buffer = buffer, c->seen = now;
+            snprintf(c->peer, sizeof c->peer, "%s:%u", ip, ntohs(from.sin_port));
+            snprintf(c->ip, sizeof c->ip, "%s", ip);
             if (k != WEB)
                 printf("%s %s connected\n", KIND_NAMES[k], c->peer);
         }
         for (int i = client_count - 1; i >= 0; i--) {
             client_t *c = &clients[i];
-            if (!FD_ISSET(c->fd, &ready))
+            int n = 0;
+            if (FD_ISSET(c->fd, &ready)) {
+                n = recv(c->fd, (char *)c->buffer + c->have, (int)(BUFFER_SIZE - 1 - c->have), 0);
+                if (n > 0) {
+                    c->have += n;
+                    c->buffer[c->have] = 0;
+                    c->seen = now;
+                } else if (n == 0) {
+                    n = -1; /* closed by the peer */
+                }
+            } else if (now - c->seen < (c->kind == WEB ? WEB_IDLE : GAME_IDLE)) {
                 continue;
-            int n = recv(c->fd, (char *)c->buffer + c->have, (int)(BUFFER_SIZE - 1 - c->have), 0);
-            if (n > 0) {
-                c->have += n;
-                c->buffer[c->have] = 0;
+            } else {
+                n = -1; /* silent too long */
             }
-            if (n <= 0 || !(c->kind == WEB ? web_input(c) : game_input(c)) || c->have == BUFFER_SIZE - 1) {
+            if (n < 0 || !(c->kind == WEB ? web_input(c) : game_input(c)) || c->have == BUFFER_SIZE - 1) {
                 if (c->kind == WEB) {
                     closesocket(c->fd);
                     free(c->buffer);

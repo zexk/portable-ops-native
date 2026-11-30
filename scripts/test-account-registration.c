@@ -29,6 +29,7 @@ static void post(const char *body, const char *expected) { post_to("reguser.html
 
 static void authenticate(client_t *c, const char *name, const char *password, uint32_t id) {
     uint8_t proof[32] = {0};
+    c->challenge_length = 16; /* a fresh 3001 challenge: each is good for one attempt */
     put_fixed(proof, name, 16);
     hmac_md5(proof + 16, name, strlen(name), c->challenge, c->challenge_length,
              password, strlen(password));
@@ -52,6 +53,8 @@ int main(void) {
     int fds[2];
     assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, fds));
     client_t c = {.fd = fds[0], .kind = ACCOUNT, .challenge_length = 16};
+    const uint8_t no_token[16] = {0};
+    assert(!token_matches(user_by_id(7), no_token)); /* no login yet: no session */
     authenticate(&c, "LEGACY", "EXISTING", 7);
     user_t *legacy = c.user;
     char token[17];

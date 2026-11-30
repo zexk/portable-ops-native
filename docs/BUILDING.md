@@ -273,6 +273,8 @@ MGSPOP_ONLINE_SERVER=127.0.0.1:8080 out/pop/bin/PortableOpsPlusNative
 Select **Create Account** in the game's online menu. You can also run
 `mpo-server --data out/server-data adduser NAME PASSWORD PLAYER_NAME`
 while the server is stopped. Both paths capitalize names. Login matches
-account names regardless of case. `--game` supplies the defaults file
+account names regardless of case. One address may make ten failed logins
+or password checks, or ten accounts, per ten minutes, and hold 32
+connections. `--game` supplies the defaults file
 required by the client. See `mpo-server --help`
 for server options and [PROTOCOL.md](../server/PROTOCOL.md) for the protocol.
