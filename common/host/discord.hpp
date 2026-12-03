@@ -11,6 +11,14 @@
 //
 // The text comes from presence.hpp's stage request.
 
+#if defined(PORTABLEKIT_ANDROID_APP)
+// Android apps cannot connect to the desktop Discord IPC service.
+namespace mgs::discord {
+inline void install(const char *) {}
+inline void draw() {}
+inline void reset() {}
+}
+#else
 #include "install/user_data.hpp"
 #include "presence.hpp"
 
@@ -291,3 +299,4 @@ inline void draw() {
 #endif
 }
 } // namespace mgs::discord
+#endif

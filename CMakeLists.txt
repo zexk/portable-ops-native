@@ -45,6 +45,16 @@ portablekit_add_game(${target}
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${profile}/host/${profile}_profile.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/common/host/voice_banks.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/server/mpo_server.c")
+# PortableKit discovers Android overlays by the libovl prefix. PO's
+# generated module directories start with mod, unlike the kit's ovl names.
+if(PORTABLEKIT_ANDROID_APP)
+    get_property(game_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(module IN LISTS game_targets)
+        if(module MATCHES "^overlay_mod")
+            set_target_properties(${module} PROPERTIES PREFIX "libovl_")
+        endif()
+    endforeach()
+endif()
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/common/host")
 # Local Cyber-Survival (common/host/cyber_local.hpp) runs the server inside the game.
 target_compile_definitions(${target} PRIVATE MPO_SERVER_EMBEDDED)

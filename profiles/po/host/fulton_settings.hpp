@@ -6,7 +6,11 @@
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
 #include "install/installer.hpp"
+#if defined(PORTABLEKIT_ANDROID_APP)
+#include "platform/android_jni.hpp"
+#else
 #include "ui/file_browser.hpp"
+#endif
 #include "ui/widgets.hpp"
 #include <chrono>
 #include <future>
@@ -33,7 +37,9 @@ inline void reset() {
 }
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
+#if !defined(PORTABLEKIT_ANDROID_APP)
 inline std::unique_ptr<portablekit::ui::FileBrowser> browser;
+#endif
 // A running import: reading a disc image takes seconds, so it works beside
 // the menu and reports its outcome as the row's note. Empty on success.
 inline std::future<std::string> importing;
@@ -63,7 +69,7 @@ inline std::string import(const std::filesystem::path &chosen) {
 
 // The folder browser of "Import Fulton assets…". True while it is open.
 inline bool screen([[maybe_unused]] bool back) {
-#if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_HAS_RENDERER) && !defined(PORTABLEKIT_ANDROID_APP)
     using portablekit::ui::FileBrowser;
     if (!browser) return false;
     const auto result = browser->frame(back);
@@ -76,6 +82,40 @@ inline bool screen([[maybe_unused]] bool back) {
     return false;
 #endif
 }
+
+#if defined(PORTABLEKIT_HAS_RENDERER)
+inline void choose_source(bool crouchwalk) {
+#if defined(PORTABLEKIT_ANDROID_APP)
+    const auto uri = portablekit::android::pick_document();
+    if (!uri) return;
+    importing_crouchwalk = crouchwalk;
+    importing = std::async(std::launch::async, [uri = *uri, crouchwalk]() -> std::string {
+        try {
+            // The kit writes its normal disc filename. Stage outside the
+            // installed game's directory so importing PW cannot replace PO.
+            const auto staging = portablekit::install::user_data_directory() / "pw-disc-import";
+            const auto iso = portablekit::install::copy_image_document(uri, staging, [](const auto &, auto, auto) {});
+            auto result = crouchwalk ? crouchwalking::import(iso) : import(iso);
+            std::error_code ec;
+            std::filesystem::remove(iso, ec);
+            if (ec && result.empty()) return "Could not remove temporary PW disc: " + ec.message();
+            return result;
+        } catch (const std::exception &error) { return error.what(); }
+    });
+#else
+    using portablekit::ui::FileBrowser;
+    importing_crouchwalk = crouchwalk;
+    FileBrowser::Options browse;
+    browse.empty_note = "No folders or disc images here.";
+    browse.choose_folder = "Import from this folder";
+    browse.choose_on_open = [crouchwalk](const std::filesystem::path &folder) {
+        std::error_code error;
+        return std::filesystem::is_regular_file(folder / (crouchwalk ? "crouchwalk.mtar" : "fult_enemy.mtar"), error);
+    };
+    browser = std::make_unique<FileBrowser>(FileBrowser::home(), std::move(browse));
+#endif
+}
+#endif
 
 inline void draw() {
 #if defined(PORTABLEKIT_HAS_RENDERER)
@@ -106,19 +146,17 @@ inline void draw() {
         save(!fulton_assets::selected);
     if (!override && !fulton_assets::available && !importing.valid() &&
         button_row("Import Fulton assets…",
-                   {false, {}, "Choose your Peace Walker PSP disc image (.iso), Master Collection installation "
+                   {false, {},
+#if defined(PORTABLEKIT_ANDROID_APP)
+                               "Choose your Peace Walker PSP disc image (.iso). Importing leaves Fulton off."
+#else
+                               "Choose your Peace Walker PSP disc image (.iso), Master Collection installation "
                                "folder, or already converted Fulton assets. Files are converted and copied into "
                                "the game's own data; the source is not changed or needed afterwards. Importing does not "
-                               "turn Fulton on."})) {
-        FileBrowser::Options browse;
-        importing_crouchwalk = false;
-        browse.empty_note = "No folders or disc images here.";
-        browse.choose_folder = "Import from this folder";
-        browse.choose_on_open = [](const std::filesystem::path &folder) {
-            std::error_code error;
-            return std::filesystem::is_regular_file(folder / "fult_enemy.mtar", error);
-        };
-        browser = std::make_unique<FileBrowser>(FileBrowser::home(), std::move(browse));
+                               "turn Fulton on."
+#endif
+                   })) {
+        choose_source(false);
     }
     RowOptions crouch;
     crouch.disabled = !crouchwalking::available && !crouchwalking::selected;
@@ -130,20 +168,15 @@ inline void draw() {
     // Also for an import made before the Mk22's upper body was taken along.
     if ((!crouchwalking::available || !crouchwalking::upper_imported) && !importing.valid() &&
         button_row("Import crouchwalk assets…", {false, {},
+#if defined(PORTABLEKIT_ANDROID_APP)
+                   "Choose your Peace Walker PSP disc image (.iso). Importing leaves crouchwalking off."
+#else
                    "Choose your Peace Walker PSP disc image (.iso), Master Collection installation folder, "
                    "or converted crouchwalk folder. Importing again adds the Mk22's upper body to an older "
-                   "import. Importing leaves crouchwalking off."})) {
-        importing_crouchwalk = true;
-        FileBrowser::Options browse;
-        browse.empty_note = "No folders or disc images here.";
-        browse.choose_folder = "Import from this folder";
-        browse.choose_on_open = [](const std::filesystem::path &folder) {
-            // Not the throwing overload: a folder whose contents cannot be
-            // read (Windows' WpSystem) is listed, not an error (issue #1).
-            std::error_code error;
-            return std::filesystem::is_regular_file(folder / "crouchwalk.mtar", error);
-        };
-        browser = std::make_unique<FileBrowser>(FileBrowser::home(), std::move(browse));
+                   "import. Importing leaves crouchwalking off."
+#endif
+                   })) {
+        choose_source(true);
     }
     // The game takes both at start, so one restart applies either. Without
     // assets there is nothing to apply; the feature's note says what is missing.
