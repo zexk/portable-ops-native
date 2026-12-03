@@ -7,7 +7,14 @@
 #include "portablekit/hle_extension.hpp"
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_ANDROID_APP)
+#include "platform/android_jni.hpp"
+#include "install/installer.hpp"
+#include <chrono>
+#include <future>
+#else
 #include "ui/file_browser.hpp"
+#endif
 #include "ui/widgets.hpp"
 #endif
 
@@ -326,12 +333,35 @@ inline void bind(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx,
     std::cout << "[voices] story scene " << story->second << " from the voice disc" << std::endl;
 }
 
-#if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_ANDROID_APP)
+inline std::future<std::filesystem::path> copying;
+inline bool replaced_active_disc = false;
+
+inline void choose_android_disc() {
+    const auto uri = portablekit::android::pick_document();
+    if (!uri) return;
+    const auto root = portablekit::install::user_data_directory();
+    // Commit the preference only after the new copy passes disc validation.
+    const auto folder = root / (donor.parent_path() == root / "voice-a" ? "voice-b" : "voice-a");
+    copying = std::async(std::launch::async, [uri = *uri, folder] {
+        auto image = portablekit::install::copy_image_document(uri, folder, [](const auto &, auto, auto) {});
+        try {
+            portablekit::IsoImage iso(image);
+            check_disc(iso);
+        } catch (...) {
+            std::error_code ec;
+            std::filesystem::remove(image, ec);
+            throw;
+        }
+        return image;
+    });
+}
+#elif defined(PORTABLEKIT_HAS_RENDERER)
 inline std::unique_ptr<portablekit::ui::FileBrowser> browser;
 #endif
 
 inline bool screen([[maybe_unused]] bool back) {
-#if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_HAS_RENDERER) && !defined(PORTABLEKIT_ANDROID_APP)
     using portablekit::ui::FileBrowser;
     if (!browser) return false;
     const auto result = browser->frame(back);
@@ -356,15 +386,41 @@ inline void draw() {
     using namespace portablekit::ui;
     const char *disc_voice = japanese() ? "Japanese (disc)" : "English (disc)";
     const char *alternate = japanese() ? "English" : "Japanese";
-    const bool pending = active != selected || (active && active_donor != donor);
+    bool pending = active != selected || (active && active_donor != donor);
+#if defined(PORTABLEKIT_ANDROID_APP)
+    if (copying.valid() && copying.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            const auto image = copying.get();
+            const auto previous = donor;
+            save(image, selected);
+            std::error_code ec;
+            if (donor == image) {
+                if (active && image == active_donor) replaced_active_disc = true;
+                const auto root = portablekit::install::user_data_directory();
+                if (previous == root / "voice-a" / portablekit::install::kCopiedImageFile ||
+                    previous == root / "voice-b" / portablekit::install::kCopiedImageFile)
+                    std::filesystem::remove(previous, ec);
+            } else {
+                std::filesystem::remove(image, ec);
+            }
+        } catch (const std::exception &error) { status = error.what(); }
+    }
+    pending = active != selected || (active && (active_donor != donor || replaced_active_disc));
+#endif
     if (donor.empty() && !selected)
         info_row("Voices", disc_voice);
     else if (choice_row("Voices", selected ? alternate : disc_voice,
                         {false, pending ? "Applies after restarting" : "",
                          "Changes compatible voices at startup. In-engine story dialogue follows the active disc."}))
         save(donor, !selected);
+#if defined(PORTABLEKIT_ANDROID_APP)
+    if (button_row("Choose voice disc…", {copying.valid(), copying.valid() ? "Copying disc…" : status,
+            "Copy another region's PSP disc of this game into app storage."}))
+        choose_android_disc();
+#else
     if (button_row("Choose voice disc…", {false, status, "Select another region's PSP disc of this game."}))
         browser = std::make_unique<FileBrowser>(donor.empty() ? FileBrowser::home() : donor.parent_path());
+#endif
 #endif
 }
 

@@ -302,6 +302,9 @@ Use `po`, `po-eu`, `po-jp`, `pop`, `pop-eu` or `pop-jp`. Each edition has
 its own application ID, saves and settings. The app asks for the matching
 PSP ISO on first launch. PO's optional Peace Walker imports also use the
 Android document picker and take a separate PW PSP ISO.
+Regional voice selection copies the alternate disc to app storage. For PO+
+roster import, export the PO save first, then choose its individual save
+folder (containing PARAM.SFO and 00000000.000) in the Android picker.
 
 Local builds use a test signing key kept in the edition's build directory.
 Keep that key to install updates over existing saves, or set `KEYSTORE`,
