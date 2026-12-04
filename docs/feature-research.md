@@ -76,6 +76,17 @@ and 22,307 shared function templates, opened stereo audio at 44.1 kHz and
 executed recompiled code in the title stage. In a separate loader check,
 a PO+ US stage resolved all 3,925 of its template IDs on the same emulator.
 
+All six APKs passed signature and arm64 library inventory checks. On Android
+15, each edition executed its recompiled title stage with Vulkan and stereo
+audio. PO loaded 189 US, 205 EU and 189 JP modules. PO+ loaded 303 US, 261
+EU and 261 JP modules. The shipped installers prepared the expected EBOOT
+from each matching disc. These tests staged the files without menu input.
+
+Arm64 component tests also converted Fulton assets from a PW PSP disc,
+adapted US and JP PO rosters, and checked Japanese donor voices against US
+discs (70 PO banks and 92 PO+ banks). Interactive picker flows remain
+unverified.
+
 The emulator used arm64 translation and SwiftShader. Physical phone GPU
 timing, sustained play, and touch controls (L/R, camera drag and quick
 equip) still need on-device verification.
