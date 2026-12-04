@@ -65,25 +65,20 @@ written); rewind needs a policy for disk side effects as well.
 
 ## Android
 
-Planned after the region and network work (2026-11-19). PortableKit's
-Android path has shipped in another port (Yakumo): `libmain.so` from the NDK
-with `-DPORTABLEKIT_ANDROID_APP=ON`, `packaging/android/build_apk.sh` (no
-Gradle), overlays extracted as `libovl*.so` (the template library is
-`libovl_templates.so`), touch controls, the document picker for the disc and
-saves, phone defaults, a pipeline cache and performance hints. Nothing in the
-port, its generated code or its templates is x86-only, and nothing is
-compiled at run time.
+On the experimental Android branch, [the packaging script](../scripts/package-android.sh)
+builds one arm64-v8a APK per edition. [Build instructions](BUILDING.md#android-experimental-branch)
+cover the NDK, signing and disc images. Android remains outside RC3.
 
-Missing here: an NDK build per edition (the corpus and the templates compile
-again for arm64), an Android packaging script with app ids, names and icons
-(one APK per edition is about 250 to 300 MB, twice that once its libraries
-are extracted), the Peace Walker import through the document picker (its
-folder browser reads paths, which scoped storage refuses; the Master
-Collection source does not apply), and Discord status hidden (no local
-Discord socket). Unverified: loading overlays without host exports and the
-template library on Android, PO's speed and interpolation on phone GPUs, the
-touch layout for what PO uses (L/R, camera drag, quick equip's D-pad). First
-step: one APK, PO US, to measure size and speed on the user's phone.
+PO US 1.02 (ULUS-10202), port commit 05d700b, Android 15 emulator: the
+70 MiB APK installed and opened its Vulkan setup screen. With a matching
+disc and executable staged in app storage, it registered 189 overlay corpora
+and 22,307 shared function templates, opened stereo audio at 44.1 kHz and
+executed recompiled code in the title stage. In a separate loader check,
+a PO+ US stage resolved all 3,925 of its template IDs on the same emulator.
+
+The emulator used arm64 translation and SwiftShader. Physical phone GPU
+timing, sustained play, and touch controls (L/R, camera drag and quick
+equip) still need on-device verification.
 
 ## Frame interpolation: moving 2D elements
 
