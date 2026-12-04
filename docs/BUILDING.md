@@ -283,8 +283,8 @@ for server options and [PROTOCOL.md](../server/PROTOCOL.md) for the protocol.
 
 Build on Linux with JDK 17 or 21, CMake, Ninja, glslangValidator, Python 3,
 make, zip, Android SDK Platform 35, Build Tools 35.0.0 and NDK r28c. First
-generate the desired edition's engine, module corpora and shared stage
-templates using the desktop tools above. The Android build consumes the same
+generate all three regions' engine and module corpora for the game, and the
+shared stage templates using the desktop tools above. The Android build consumes the same
 sources. It produces arm64-v8a code for Android 10 (API 29) and Vulkan 1.1.
 
 Set `ANDROID_HOME` to the SDK, `ANDROID_NDK` to the NDK and `SDL_SRC` to
@@ -295,12 +295,16 @@ paths. Run from the game checkout:
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/package-android.sh po
-adb install -r out/android-po/PortableOpsNative.apk
+adb install -r out/android/po/PortableOpsNative.apk
 ```
 
-Use `po`, `po-eu`, `po-jp`, `pop`, `pop-eu` or `pop-jp`. Each edition has
-its own application ID, saves and settings. The app asks for the matching
-PSP ISO on first launch. PO's optional Peace Walker imports also use the
+Use `po` for Portable Ops or `pop` for Portable Ops+. Each APK supports the
+US, European and Japanese discs. Choose the disc region during setup and
+select the matching PSP ISO. Later launches identify the installed executable
+automatically. To switch discs, use “Set up game data again”. The package
+ID and local signing key match the previous US build. To bring over saves
+from a previous EU or JP test app, export them there and import them in the
+combined app. PO's optional Peace Walker imports also use the
 Android document picker and take a separate PW PSP ISO.
 Regional voice selection copies the alternate disc to app storage. For PO+
 roster import, export the PO save first, then choose its individual save

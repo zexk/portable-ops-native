@@ -66,7 +66,7 @@ written); rewind needs a policy for disk side effects as well.
 ## Android
 
 On the experimental Android branch, [the packaging script](../scripts/package-android.sh)
-builds one arm64-v8a APK per edition. [Build instructions](BUILDING.md#android-experimental-branch)
+builds one arm64-v8a APK per game with three regional engines. [Build instructions](BUILDING.md#android-experimental-branch)
 cover the NDK, signing and disc images. Android remains outside RC3.
 
 PO US 1.02 (ULUS-10202), port commit 05d700b, Android 15 emulator: the
@@ -76,7 +76,7 @@ and 22,307 shared function templates, opened stereo audio at 44.1 kHz and
 executed recompiled code in the title stage. In a separate loader check,
 a PO+ US stage resolved all 3,925 of its template IDs on the same emulator.
 
-All six APKs passed signature and arm64 library inventory checks. On Android
+The six earlier region-specific APKs passed signature and arm64 library inventory checks. On Android
 15, each edition executed its recompiled title stage with Vulkan and stereo
 audio. PO loaded 189 US, 205 EU and 189 JP modules. PO+ loaded 303 US, 261
 EU and 261 JP modules. The shipped installers prepared the expected EBOOT

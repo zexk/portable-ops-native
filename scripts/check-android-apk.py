@@ -6,12 +6,15 @@ from zipfile import ZipFile
 
 
 def check_apk(profile, apk):
-    modules = [meta.parent.name for meta in (profile / "overlays").glob("*/meta.txt")]
-    if not modules:
-        raise ValueError(f"No generated modules in {profile}")
+    modules = set()
+    for edition in (profile, profile.with_name(profile.name + "-eu"), profile.with_name(profile.name + "-jp")):
+        regional = {meta.parent.name for meta in (edition / "overlays").glob("*/meta.txt")}
+        if not regional:
+            raise ValueError(f"No generated modules in {edition}")
+        modules.update(regional)
     prefix = "lib/arm64-v8a/"
     expected = {prefix + name for name in (
-        "libmain.so", "libSDL3.so", "libavcodec.so", "libavutil.so", "libovl_templates.so",
+        "libmain.so", "libgame_us.so", "libgame_eu.so", "libgame_jp.so", "libSDL3.so", "libavcodec.so", "libavutil.so", "libovl_templates.so",
     )}
     expected.update(prefix + "libovl_" + module + ".so" for module in modules)
     with ZipFile(apk) as archive:
