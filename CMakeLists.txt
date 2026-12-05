@@ -38,7 +38,14 @@ if(MGS_ENGINE_TEMPLATES)
     set(engine_options ENGINE_REGISTRY "${MGS_ENGINE_TEMPLATES}/${MGS_EDITION}/generated_registry.cpp"
         ENGINE_TEMPLATE_DIR "${MGS_ENGINE_TEMPLATES}/pool")
 endif()
+if(profile STREQUAL "pop")
+    set(icon_key popn)
+else()
+    set(icon_key pon)
+endif()
+set(icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icons")
 portablekit_add_game(${target}
+    WINDOW_ICON "${icon_dir}/${icon_key}.png"
     ${engine_options}
     PROFILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/${MGS_EDITION}"
     TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/profiles/templates"
@@ -55,6 +62,13 @@ if(PORTABLEKIT_ANDROID_APP)
         endif()
     endforeach()
 endif()
+if(WIN32)
+    enable_language(RC)
+    set(icon_file "${icon_dir}/${icon_key}.ico")
+    configure_file(packaging/windows/icon.rc.in game_icon.rc @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/game_icon.rc" PROPERTIES OBJECT_DEPENDS "${icon_file}")
+    target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game_icon.rc")
+endif()
 target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/common/host")
 # Local Cyber-Survival (common/host/cyber_local.hpp) runs the server inside the game.
 target_compile_definitions(${target} PRIVATE MPO_SERVER_EMBEDDED)
@@ -69,6 +83,9 @@ add_executable(mpo-server server/mpo_server.c)
 set_target_properties(mpo-server PROPERTIES C_STANDARD 99 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 if(WIN32)
     target_link_libraries(mpo-server PRIVATE ws2_32)
+    if(profile STREQUAL "pop")
+        target_sources(mpo-server PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game_icon.rc")
+    endif()
 endif()
 
 option(MGS_ANDROID_LAUNCHER "Build the three-region Android entry point" OFF)

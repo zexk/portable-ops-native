@@ -63,7 +63,7 @@ ln -s "$base/bin/lib" "$stage/bin/lib"
 export GAME_NATIVE_DIR="$stage/hosts"
 export APP_ID=$RELEASE_APP_ID GAME_REPO=$repo_dir NOTICES="$repo_dir/packaging/THIRD_PARTY_NOTICES.md"
 export GAME_RES="$stage/game-res"
-cp -R packaging/android/res/. "$GAME_RES/"
+cp -R "packaging/android/$game/res/." "$GAME_RES/"
 name='Portable Ops'
 [[ $game != pop ]] || name+='+'
 printf '<resources><string name="app_name">%s</string></resources>\n' "$name" >"$GAME_RES/values/strings.xml"

@@ -3,6 +3,7 @@ Portable Ops Native / Portable Ops+ Native — Linux x86-64
 Extract the entire archive and launch PortableOpsNative or
 PortableOpsPlusNative. Keep lib/, overlays/ and fonts/ beside the program.
 No compiler, source checkout or development tools are needed.
+The included PNG can also be used for a desktop or Steam shortcut.
 
 On first launch, setup asks for your disc image:
   Portable Ops:  North America, ULUS-10202, version 1.02
