@@ -36,6 +36,7 @@ static void handshake(HANDLE pipe, const char *details) {
     assert(ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED);
     assert(frame(pipe, 0) == "{\"v\":1,\"client_id\":\"123\"}");
     const std::string activity = frame(pipe, 1);
+    assert(activity.find("\"large_image\":\"popn\"") != std::string::npos);
     assert(activity.find("\"cmd\":\"SET_ACTIVITY\"") != std::string::npos);
     assert(activity.find(std::string("\"details\":\"") + details + "\"") != std::string::npos);
 }
@@ -43,6 +44,7 @@ static void handshake(HANDLE pipe, const char *details) {
 int main() {
     HANDLE pipe = serve();
     discord::worker.client_id = "123";
+    discord::worker.image_key = "popn";
     discord::on_stage("cyberval2");
     std::thread(discord::run).detach();
     discord::set_enabled(true);

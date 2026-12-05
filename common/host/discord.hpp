@@ -158,6 +158,7 @@ struct Worker {
     std::mutex mutex;
     std::condition_variable wake;
     std::string client_id;
+    std::string image_key;
     std::string details;  // the label to show
     bool enabled = false;
     bool dirty = true;
@@ -199,7 +200,7 @@ inline void run() {
             if (connected) {
                 std::string activity = "{\"timestamps\":{\"start\":" + std::to_string(started) + "}";
                 if (!details.empty()) activity += ",\"details\":\"" + escape(details) + "\"";
-                activity += "}";
+                activity += ",\"assets\":{\"large_image\":\"" + escape(worker.image_key) + "\"}}";
                 connected = pipe.send(1, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" +
                                              std::to_string(
 #if defined(_WIN32)
@@ -255,7 +256,7 @@ inline void save() {
 }
 
 // Starts the worker; `client_id` is the game's Discord application.
-inline void install(std::string client_id) {
+inline void install(std::string client_id, std::string image_key) {
     bool on = false;
     try {
         const auto entries = portablekit::install::read_settings_file(portablekit::install::user_data_directory());
@@ -263,6 +264,7 @@ inline void install(std::string client_id) {
     } catch (const std::exception &) {
     }
     worker.client_id = std::move(client_id);
+    worker.image_key = std::move(image_key);
     worker.enabled = on;
     presence::on_stage = &on_stage;
     worker.thread = std::thread(run);

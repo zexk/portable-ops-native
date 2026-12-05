@@ -164,7 +164,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::detail_distance::install(runtime, po::at(0x15324u), po::at(0x20D650u), po::at(0x1EA680u));
     mgs::presence::install(runtime, po::at(0x39A20u));
     mgs::presence::install_gate(runtime, {po::at(0x1B6788u), 0x8110u, 0x30u});
-    mgs::discord::install("1572696265886793871");
+    mgs::discord::install("1572696265886793871", "pon");
     mgs::quick_equip::install(runtime, kQuickEquip);
     // The engine's actor message call, the player's life and the weapon's
     // rounds loaded (rumble.hpp).

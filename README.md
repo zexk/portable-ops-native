@@ -132,7 +132,10 @@ away. Turn Local off to play Cyber-Survival on the online server.
 **Game > Discord status** (both games, off by default) shows the area or screen you
 are in, and the time since launch, on your Discord profile. It talks only to
 the Discord app running on the same computer. It reconnects if you restart
-Discord while the game stays open.
+Discord while the game stays open. Rich Presence uses the game's artwork.
+For release maintainers, upload `packaging/icons/pon.png` under the asset key
+`pon` for Discord application `1572696265886793871`, and
+`packaging/icons/popn.png` under `popn` for application `1572696625606823976`.
 
 **Audio > Mix** has levels for music, effects and voices, all at 100% by
 default; PO adds one for cutscenes. They scale the game's own mix, under
