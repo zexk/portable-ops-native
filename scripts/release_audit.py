@@ -127,7 +127,7 @@ def verify(stage):
             raise ValueError(f'Missing or modified packaged file: {name}')
     # Tarballs add a README and launcher after staging. Runtime directories
     # must still contain exactly the files recorded by the audit.
-    for directory in ('overlays', 'lib', 'fonts', 'licenses'):
+    for directory in ('overlays', 'lib', 'fonts', 'licenses', 'engines'):
         expected = {name for name in report['files'] if name.startswith(directory + '/')}
         actual = {p.relative_to(stage).as_posix() for p in (stage / directory).rglob('*') if p.is_file()}
         if actual != expected:

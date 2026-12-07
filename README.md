@@ -30,12 +30,14 @@ Requires a Vulkan-capable GPU and your own unmodified PSP ISO.
 | Portable Ops+ (Europe) | ULES-01003 | 1.00 |
 | Portable Ops+ (Japan) | ULJM-05261 | 1.03 |
 
-1. Extract the entire package for your edition.
+1. Extract the Windows or Linux package for your game.
 2. Run `PortableOpsNative` or `PortableOpsPlusNative` (`.exe` on Windows).
 3. Select your ISO when setup opens.
 
-Later launches start the game directly. Run with `--install` to reopen setup.
-Keep the bundled libraries, overlays and fonts beside the executable.
+Setup detects the US, European or Japanese edition from the disc ID and
+executable hash. Later launches open the last installed edition. Run with
+`--install` to change discs, or pass an ISO path to use it in place and play.
+Keep the bundled engines, libraries, overlays and fonts beside the executable.
 
 Saves and settings live in the user-data folder. Replacing the program keeps
 them. Create a `portable` folder beside the executable to store them there

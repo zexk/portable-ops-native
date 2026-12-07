@@ -33,7 +33,10 @@ corpora below before using it for normal play.
 | PO+ EU | `pop-eu` | `PortableOpsPlusNative` | ULES01003 |
 | PO+ JP | `pop-jp` | `PortableOpsPlusNative` | ULJM05261 |
 
-Use separate build directories and the matching ISO for each edition.
+Build each regional engine in its own directory. Keep development builds in
+`out/<edition>/bin` for automatic dispatch between sibling builds. Windows
+and Linux packages include all three engines for one game. The public entry
+point selects the engine from the ISO or prepared executable.
 PO+ data lives under `PortableOpsPlusNative` rather than `PortableOpsNative`.
 PO EU and JP load the engine's modules and stages where PO NA does (JP) or
 higher (EU: sound2 at `0x08B1A100`, stages at `0x08B7D000`), seen in headless
@@ -216,9 +219,10 @@ nix develop --command scripts/package-linux.sh po
 nix develop --command scripts/package-linux.sh pop
 ```
 
-`all` also builds EU/JP PO+. `--skip-build` repacks an existing staged build.
+Each title includes its US, EU and JP engines. `all` builds both titles.
+`--skip-build` repacks the existing regional stages.
 Archives, checksums, build information and FFmpeg source go to
-`out/release-linux-<edition>/dist/`.
+`out/release-linux-{po,pop}/dist/`.
 
 Windows builds and ZIP packaging:
 [packaging/windows/BUILDING.md](../packaging/windows/BUILDING.md).

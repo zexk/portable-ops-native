@@ -7,11 +7,11 @@ acceptance are recorded separately in the [release evidence](docs/RELEASE.md).
 ## Installation and data
 
 Extract the entire archive, then open `PortableOpsNative` or
-`PortableOpsPlusNative` (`.exe` on Windows). Keep bundled libraries, overlays
+`PortableOpsPlusNative` (`.exe` on Windows). Keep bundled engines, libraries, overlays
 and fonts beside it. First-run setup asks for the supported ISO. No compiler
 or source checkout is needed by players.
 
-Each package accepts its own disc: PO 1.02 ULUS-10202 (North America),
+Each game package accepts its three regional discs. Supported releases are PO 1.02 ULUS-10202 (North America),
 1.01 ULES-00645 (Europe) or 1.02 ULJM-05193 (Japan); PO+ 1.01 ULUS-10290,
 1.00 ULES-01003 or 1.03 ULJM-05261. If setup cannot find a previously
 selected ISO, restore its path or run the program with `--install` and select

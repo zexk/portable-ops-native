@@ -2,6 +2,7 @@
 from pathlib import Path
 import tempfile
 import json
+import tarfile
 from release_audit import check_file, check_modules, check_paths, fingerprint, sha256, verify
 
 
@@ -45,3 +46,57 @@ with tempfile.TemporaryDirectory() as temporary:
     (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps(manifest))
     rejects(lambda: verify(stage))
 print('Release audit checks passed')
+
+# Regional engines may ship different modules with identical filenames.
+# Their manifests must survive bundling, relocation and a subsequent audit.
+from unittest.mock import patch
+import zipfile
+import bundle_regions
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    stages = []
+    for edition in ('po', 'po-eu', 'po-jp'):
+        stage = root / edition
+        (stage / 'overlays').mkdir(parents=True)
+        for name in ('PortableOpsNative.exe', 'overlays/templates.dll'):
+            (stage / name).write_text(edition)
+        files = {name: sha256(stage / name) for name in ('PortableOpsNative.exe', 'overlays/templates.dll')}
+        (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps({'edition': edition, 'files': files}))
+        stages.append(stage)
+    archive = root / 'game.zip'
+    with patch.object(bundle_regions, 'verify_engine', return_value={'US': '1', 'EU': '2', 'JP': '3'}):
+        bundle_regions.bundle('po', stages, archive)
+        rejects(lambda: bundle_regions.bundle('po', stages[::-1], archive))
+    with zipfile.ZipFile(archive) as packed:
+        packed.extractall(root / 'moved package')
+    package = root / 'moved package/PortableOpsNative'
+    assert verify(package) == 6
+    assert (package / 'engines/po-jp/overlays/templates.dll').read_text() == 'po-jp'
+    (package / 'engines/po-eu/PortableOpsNative.exe').unlink()
+    rejects(lambda: verify(package))
+print('Combined regional package checks passed')
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    stages = []
+    for edition in ('pop', 'pop-eu', 'pop-jp'):
+        stage = root / edition
+        stage.mkdir()
+        program = bundle_regions.TARGETS[edition]
+        (stage / program).write_text(edition)
+        (stage / program).chmod(0o755)
+        (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps({
+            'edition': edition, 'files': {program: sha256(stage / program)},
+        }))
+        stages.append(stage)
+    archive = root / 'game.tar.gz'
+    with patch.object(bundle_regions, 'verify_engine', return_value={'US': '1', 'EU': '2', 'JP': '3'}):
+        bundle_regions.bundle('pop', stages, archive)
+    with tarfile.open(archive) as packed:
+        packed.extractall(root / 'moved', filter='data')
+    package = root / 'moved/PortableOpsPlusNative'
+    verify(package)
+    assert (package / 'engines/pop-eu/PortableOpsPlusNative').read_text() == 'pop-eu'
+    assert (package / 'portable-ops-plus-native').stat().st_mode & 0o111
+print('Linux regional launcher and engine checks passed')

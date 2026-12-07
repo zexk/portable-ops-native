@@ -1,6 +1,6 @@
 # Windows release preparation
 
-These commands are for the maintainer. Players receive one ZIP per edition
+These commands are for the maintainer. Players receive one ZIP per game
 and supply an ISO through the existing first-run setup. The PO+ development
 build has passed a Wine gameplay smoke check; native Windows and packaged
 candidate acceptance remain pending. See `docs/RELEASE.md`.
@@ -16,7 +16,7 @@ fallback there. The packager follows imports: swresample is included only when
 another DLL needs it.
 
 Copy this checkout including its local PortableKit changes and the generated
-`profiles/{po,pop}/{generated,overlays,units}` directories. Git alone does not
+`generated/`, `overlays/` and `units/` directories for each of the six profiles. Git alone does not
 carry those ignored corpora. Do not copy Linux build directories into the
 Windows build directories. No game images or saves are needed to compile.
 
@@ -26,7 +26,7 @@ In PowerShell at the repository root, adjust these paths to your installations:
 $toolchain = 'C:\tools\llvm-mingw-20260922-ucrt-x86_64'
 $sdl = 'C:\tools\SDL3-3.4.16'
 $env:PATH = "$toolchain\bin;$env:VULKAN_SDK\Bin;$env:PATH"
-foreach ($edition in @('po', 'pop')) {
+foreach ($edition in @('po', 'po-eu', 'po-jp', 'pop', 'pop-eu', 'pop-jp')) {
     cmake -S . -B "out/windows/$edition" -G Ninja `
         "-DMGS_EDITION=$edition" -DCMAKE_BUILD_TYPE=Release `
         -DPORTABLEKIT_RELEASE=ON -DPORTABLEKIT_RENDERER=ON `
@@ -50,8 +50,7 @@ existing verified Linux release dependency download can be reused. Put them
 in `out/windows-resources/` as `NotoSansCJKjp-Regular.otf` and
 `NotoSansCJK-LICENSE.txt`. Release builds do not automatically fetch the font.
 
-Package each chosen edition after its build finishes (use `po` or `pop`;
-`all` also includes the European and Japanese PO+ builds):
+Package each game after its three regional builds finish:
 
 ```powershell
 foreach ($edition in @('po', 'pop')) {
@@ -64,7 +63,7 @@ foreach ($edition in @('po', 'pop')) {
 }
 ```
 
-Use `po` or `pop` to package one edition. The script never builds anything.
+Use `po` or `pop` to package one title with all regions. The script never builds anything.
 It copies only the game executable, expected overlay DLLs, transitive runtime
 DLLs, font and notices. It checks x64 PE format and missing dependencies,
 rejects unexpected DLL prerequisites even when installed on the build machine,
@@ -89,7 +88,7 @@ On a clean Windows x64 machine with no development tools, extract each ZIP
 and check:
 
 1. Launch with a fresh per-user data directory: setup opens without an ISO.
-2. Reject the wrong edition or patched executable with an actionable message.
+2. Reject the wrong game or patched executable with an actionable message.
 3. Install the supported ISO, boot the game, load a stage and verify audio.
 4. Relaunch: game starts directly. Move the extracted program folder and retry.
 5. Run with `--install`: setup reopens. Existing saves remain intact.

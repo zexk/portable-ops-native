@@ -50,8 +50,8 @@ All open feature and verification work targets RC3. Android is deferred.
    interpreter off uploaded offers, exchanged three soldier records, and
    saved after downloading the results. The rosters looked the same
    because both clients offered identical records from copies of one save.
-4. Package with `scripts/package-linux.sh <edition>` and
-   `scripts/package-windows.py <edition>`. Packaging checks module identities
+4. Package each title with `scripts/package-linux.sh po|pop` and
+   `scripts/package-windows.py po|pop`. Each archive includes all three regions. Packaging checks module identities
    (every overlay library and the templates library), the dependency closure,
    architectures and staged files (no PSP data, disc images, sources or
    build-machine paths).
@@ -67,8 +67,7 @@ contacts an external service.
 
 - `mpo-server` stores account passwords in plain text and implements part of
   the protocol; it is not a production server.
-- An installed executable with an unknown hash runs under the interpreter;
-  the missing-data check at start is not an integrity check.
+- Setup and startup reject unknown regional executables.
 - Short interpreted sequences remain when a stage starts.
 - Windows builds are tested under Wine only.
 - European and Japanese editions are swept headless; their features are
@@ -82,7 +81,7 @@ contacts an external service.
 Check each archive itself, not a development build of the same platform.
 
 - [ ] Clean machine without development tools: launch and first-run setup.
-- [ ] ISO validation: supported, wrong edition or version, truncated and
+- [ ] ISO validation: all three supported regions, wrong game or version, truncated and
       modified images.
 - [ ] Setup cancellation, insufficient space, copy and in-place modes.
 - [ ] Paths with spaces or non-ASCII characters, a read-only program folder,

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Package existing Windows x64 release builds; never compile anything."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,8 +8,8 @@ import re
 import shutil
 import subprocess
 import tempfile
-import zipfile
 
+from bundle_regions import bundle
 from release_audit import audit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,91 +97,82 @@ def copy_dependencies(stage, binaries, objdump, search, system):
             pending.append(target)
 
 
-def package(args, edition):
+def stage_edition(args, edition, stage):
     build = args.build_root.resolve() / edition
     profile = ROOT / 'profiles' / edition
     binaries = validate_build(build, edition, profile)
     name = LABELS[edition]
-    output = ROOT / 'out' / f'release-windows-{edition}'
+    (stage / 'overlays').mkdir(parents=True)
+    (stage / 'fonts').mkdir()
+    (stage / 'licenses').mkdir()
+    copied = []
+    for source in binaries:
+        # Regional releases change the folder/archive label, not the program name.
+        target = stage / ('overlays' if source.suffix == '.dll' else '') / source.name
+        shutil.copy2(source, target)
+        copied.append(target)
+    # Cross-built on Linux: the toolchain's own objdump, and the system
+    # DLLs taken from the list alone.
+    copy_dependencies(stage, copied, args.toolchain / 'bin' / ('llvm-objdump.exe' if WINDOWS else 'llvm-objdump'),
+                      [build / 'bin', build / 'bin' / 'lib', args.toolchain / 'bin',
+                       args.toolchain / 'x86_64-w64-mingw32' / 'bin'],
+                      Path(os.environ['SystemRoot']) / 'System32' if WINDOWS else None)
+    # Full FFmpeg also imports swresample; copy_dependencies checks it recursively.
+    for required in ('SDL3.dll', 'avcodec-61.dll', 'avutil-59.dll'):
+        if not (stage / required).is_file():
+            raise ValueError(f'Required runtime library was not bundled: {required}')
+    shutil.copy2(args.font, stage / 'fonts' / 'NotoSansCJKjp-Regular.otf')
+    licenses = {
+        f'{name}-LICENSE.txt': ROOT / 'LICENSE',
+        'PortableKit-LICENSE.txt': ROOT / 'portablekit/LICENSE',
+        'DearImGui-LICENSE.txt': ROOT / 'portablekit/third_party/imgui/LICENSE.txt',
+        'tiny-AES-c-UNLICENSE.txt': ROOT / 'portablekit/third_party/tiny_aes/UNLICENSE',
+        'xxHash-LICENSE.txt': ROOT / 'portablekit/third_party/xxhash/LICENSE',
+        'SDL3-LICENSE.txt': args.sdl_license,
+        'NotoSansCJK-OFL.txt': args.font_license,
+        'llvm-mingw-LICENSE.txt': args.toolchain / 'LICENSE.TXT',
+        'FFmpeg-LICENSE.txt': build / 'bin/FFmpeg-LICENSE.txt',
+        'FFmpeg-SOURCE.txt': build / 'bin/FFmpeg-SOURCE.txt',
+        'THIRD_PARTY_NOTICES.md': ROOT / 'packaging/windows/THIRD_PARTY_NOTICES.md',
+    }
+    mingw = args.toolchain / 'x86_64-w64-mingw32/share/mingw32'
+    for source in mingw.glob('COPYING*'):
+        licenses['mingw-w64-' + source.name.removesuffix('.txt') + '.txt'] = source
+    for dest, source in licenses.items():
+        shutil.copy2(source, stage / 'licenses' / dest)
+    shutil.copy2(ROOT / 'packaging/windows/README.txt', stage / 'README.txt')
+    # --version exits before asset discovery. No installed data is touched.
+    # Off Windows it runs under Wine.
+    if WINDOWS:
+        env = dict(os.environ, PATH=str(stage) + os.pathsep + os.environ['SystemRoot'] + r'\System32')
+        command = [str(stage / (TARGETS[edition] + '.exe')), '--version']
+    else:
+        env = dict(os.environ, WINEDEBUG='-all')
+        command = ['wine', str(stage / (TARGETS[edition] + '.exe')), '--version']
+    version = subprocess.check_output(command, cwd=stage.parent, env=env, text=True, timeout=120).strip()
+    revision = subprocess.check_output(['git', '-C', str(ROOT), 'describe', '--always', '--dirty'], text=True).strip()
+    (stage / 'BUILDINFO.txt').write_text(
+        f'{name}\n{version}\nEdition: {edition}\nNative modules: {sum(b.suffix == ".dll" for b in binaries)}\n'
+        f'Package label: {args.version}\nSource: {revision}\n', encoding='utf-8')
+    (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps(audit(ROOT, edition, stage), indent=2) + '\n', encoding='utf-8')
+
+
+def package(args, game):
+    output = ROOT / 'out' / f'release-windows-{game}'
     output.mkdir(parents=True, exist_ok=True)
-    # Stage in a fresh directory. Failed checks cannot overwrite a previous ZIP.
-    with tempfile.TemporaryDirectory(prefix='stage-', dir=output) as temporary:
-        stage = Path(temporary) / name
-        (stage / 'overlays').mkdir(parents=True)
-        (stage / 'fonts').mkdir()
-        (stage / 'licenses').mkdir()
-        copied = []
-        for source in binaries:
-            # Regional releases change the folder/archive label, not the program name.
-            target = stage / ('overlays' if source.suffix == '.dll' else '') / source.name
-            shutil.copy2(source, target)
-            copied.append(target)
-        # Cross-built on Linux: the toolchain's own objdump, and the system
-        # DLLs taken from the list alone.
-        copy_dependencies(stage, copied, args.toolchain / 'bin' / ('llvm-objdump.exe' if WINDOWS else 'llvm-objdump'),
-                          [build / 'bin', build / 'bin' / 'lib', args.toolchain / 'bin',
-                           args.toolchain / 'x86_64-w64-mingw32' / 'bin'],
-                          Path(os.environ['SystemRoot']) / 'System32' if WINDOWS else None)
-        # Full FFmpeg also imports swresample; copy_dependencies checks it recursively.
-        for required in ('SDL3.dll', 'avcodec-61.dll', 'avutil-59.dll'):
-            if not (stage / required).is_file():
-                raise ValueError(f'Required runtime library was not bundled: {required}')
-        shutil.copy2(args.font, stage / 'fonts' / 'NotoSansCJKjp-Regular.otf')
-        licenses = {
-            f'{name}-LICENSE.txt': ROOT / 'LICENSE',
-            'PortableKit-LICENSE.txt': ROOT / 'portablekit/LICENSE',
-            'DearImGui-LICENSE.txt': ROOT / 'portablekit/third_party/imgui/LICENSE.txt',
-            'tiny-AES-c-UNLICENSE.txt': ROOT / 'portablekit/third_party/tiny_aes/UNLICENSE',
-            'xxHash-LICENSE.txt': ROOT / 'portablekit/third_party/xxhash/LICENSE',
-            'SDL3-LICENSE.txt': args.sdl_license,
-            'NotoSansCJK-OFL.txt': args.font_license,
-            'llvm-mingw-LICENSE.txt': args.toolchain / 'LICENSE.TXT',
-            'FFmpeg-LICENSE.txt': build / 'bin/FFmpeg-LICENSE.txt',
-            'FFmpeg-SOURCE.txt': build / 'bin/FFmpeg-SOURCE.txt',
-            'THIRD_PARTY_NOTICES.md': ROOT / 'packaging/windows/THIRD_PARTY_NOTICES.md',
-        }
-        mingw = args.toolchain / 'x86_64-w64-mingw32/share/mingw32'
-        for source in mingw.glob('COPYING*'):
-            licenses['mingw-w64-' + source.name.removesuffix('.txt') + '.txt'] = source
-        for dest, source in licenses.items():
-            shutil.copy2(source, stage / 'licenses' / dest)
-        shutil.copy2(ROOT / 'packaging/windows/README.txt', stage / 'README.txt')
-        # --version exits before asset discovery. No installed data is touched.
-        # Off Windows it runs under Wine.
-        if WINDOWS:
-            env = dict(os.environ, PATH=str(stage) + os.pathsep + os.environ['SystemRoot'] + r'\System32')
-            command = [str(stage / (TARGETS[edition] + '.exe')), '--version']
-        else:
-            env = dict(os.environ, WINEDEBUG='-all')
-            command = ['wine', str(stage / (TARGETS[edition] + '.exe')), '--version']
-        version = subprocess.check_output(command, cwd=temporary, env=env, text=True, timeout=120).strip()
-        revision = subprocess.check_output(['git', '-C', str(ROOT), 'describe', '--always', '--dirty'], text=True).strip()
-        (stage / 'BUILDINFO.txt').write_text(
-            f'{name}\n{version}\nEdition: {edition}\nNative modules: {sum(b.suffix == ".dll" for b in binaries)}\n'
-            f'Package label: {args.version}\nSource: {revision}\n', encoding='utf-8')
-        (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps(audit(ROOT, edition, stage), indent=2) + '\n', encoding='utf-8')
-        archive_name = f'{LABELS[edition]}-{args.version}-windows-x64.zip'
-        temporary_zip = Path(temporary) / archive_name
-        with zipfile.ZipFile(temporary_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
-            for path in sorted(stage.rglob('*')):
-                if path.is_file():
-                    archive.write(path, path.relative_to(stage.parent))
-        with zipfile.ZipFile(temporary_zip) as archive:
-            if archive.testzip() is not None:
-                raise ValueError('ZIP integrity check failed')
-        dist = output / 'dist'
-        dist.mkdir(exist_ok=True)
-        destination = dist / archive_name
-        temporary_zip.replace(destination)
-        with destination.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        destination.with_suffix('.zip.sha256').write_text(f'{digest}  {archive_name}\n', encoding='ascii')
-        print(destination)
+    with tempfile.TemporaryDirectory(prefix='stages-', dir=output) as temp:
+        stages = []
+        for edition in (game, game + '-eu', game + '-jp'):
+            stage = Path(temp) / edition
+            stage_edition(args, edition, stage)
+            stages.append(stage)
+        archive = output / 'dist' / f'{TARGETS[game]}-{args.version}-windows-x64.zip'
+        bundle(game, stages, archive)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('edition', choices=[*TARGETS, 'all'], nargs='?', default='all')
+    parser.add_argument('edition', choices=['po', 'pop', 'all'], nargs='?', default='all')
     parser.add_argument('--build-root', type=Path, default=ROOT / 'out/windows')
     parser.add_argument('--toolchain', type=Path, required=True, help='llvm-mingw x64 UCRT directory')
     parser.add_argument('--sdl-license', type=Path, required=True)
@@ -192,7 +182,7 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.version):
         parser.error('version must contain only letters, digits, dots, underscores and hyphens')
-    for edition in TARGETS if args.edition == 'all' else [args.edition]:
+    for edition in ('po', 'pop') if args.edition == 'all' else [args.edition]:
         package(args, edition)
 
 
