@@ -6,48 +6,44 @@
 #include <SDL3/SDL_main.h>
 #include <dlfcn.h>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 
 namespace {
-int region() {
+std::optional<int> installed_region() {
     const char *root = SDL_GetAndroidInternalStoragePath();
     if (!root) throw std::runtime_error(SDL_GetError());
     namespace install = portablekit::install;
     const auto data = std::filesystem::path(root);
     const auto executable = data / install::kExecutableFile;
-    if (std::filesystem::exists(executable) && !std::filesystem::exists(data / install::kSetupMarkerFile)) {
+    if (std::filesystem::is_regular_file(executable)) {
         const auto digest = psprecomp::sha256_file(executable);
         if (digest == PON_US_SHA) return 0;
         if (digest == PON_EU_SHA) return 1;
         if (digest == PON_JP_SHA) return 2;
     }
-    const SDL_MessageBoxButtonData buttons[] = {{0, 0, "North America"}, {0, 1, "Europe"}, {0, 2, "Japan"}};
-    SDL_MessageBoxData dialog{};
-    dialog.flags = SDL_MESSAGEBOX_INFORMATION;
-    dialog.title = "Disc setup";
-    dialog.message = "Which region is your PSP disc?";
-    dialog.numbuttons = 3;
-    dialog.buttons = buttons;
-    int selected = -1;
-    if (!SDL_ShowMessageBox(&dialog, &selected)) throw std::runtime_error(SDL_GetError());
-    return selected;
+    return std::nullopt;
 }
 }
 
 int main(int argc, char **argv) {
     try {
-        const int selected = region();
-        if (selected < 0 || selected > 2) return 0;
+        const auto selected = installed_region();
         constexpr const char *hosts[] = {"libgame_us.so", "libgame_eu.so", "libgame_jp.so"};
         Dl_info self{};
         if (!dladdr(reinterpret_cast<const void *>(&SDL_main), &self) || !self.dli_fname)
             throw std::runtime_error("Cannot locate the installed game libraries.");
-        const auto path = std::filesystem::path(self.dli_fname).parent_path() / hosts[selected];
+        const auto path = std::filesystem::path(self.dli_fname).parent_path() / hosts[selected.value_or(0)];
         void *game = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!game) throw std::runtime_error(dlerror());
         const auto start = reinterpret_cast<int (*)(int, char **)>(dlsym(game, "SDL_main"));
         if (!start) throw std::runtime_error(dlerror());
-        return start(argc, argv);
+        if (selected) return start(argc, argv);
+        // Any bundled host can install the disc. Force setup if the old
+        // executable is missing or unrecognized.
+        char setup[] = "--install";
+        char *setup_args[] = {argv[0], setup, nullptr};
+        return start(2, setup_args);
     } catch (const std::exception &error) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Disc setup", error.what(), nullptr);
         return 1;

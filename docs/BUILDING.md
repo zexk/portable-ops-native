@@ -299,8 +299,8 @@ adb install -r out/android/po/PortableOpsNative.apk
 ```
 
 Use `po` for Portable Ops or `pop` for Portable Ops+. Each APK supports the
-US, European and Japanese discs. Choose the disc region during setup and
-select the matching PSP ISO. Later launches identify the installed executable
+US, European and Japanese discs. Choose the PSP ISO during setup. Its disc ID and
+executable identify the edition. Later launches identify the installed executable
 automatically. To switch discs, use “Set up game data again”. The package
 ID and local signing key match the previous US build. To bring over saves
 from a previous EU or JP test app, export them there and import them in the

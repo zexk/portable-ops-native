@@ -90,6 +90,10 @@ endif()
 
 option(MGS_ANDROID_LAUNCHER "Build the three-region Android entry point" OFF)
 if(PORTABLEKIT_ANDROID_APP AND MGS_ANDROID_LAUNCHER)
+    set_property(SOURCE "profiles/${profile}/host/${profile}_profile.cpp" APPEND PROPERTY
+        COMPILE_DEFINITIONS MGS_ANDROID_MULTI_REGION)
+endif()
+if(PORTABLEKIT_ANDROID_APP AND MGS_ANDROID_LAUNCHER AND MGS_EDITION STREQUAL profile)
     find_package(SDL3 REQUIRED)
     add_library(android_launcher SHARED packaging/android/launcher.cpp portablekit/src/sha256.cpp)
     foreach(region IN ITEMS us eu jp)

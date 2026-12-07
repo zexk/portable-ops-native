@@ -30,10 +30,8 @@ for region in us eu jp; do
         echo "Generate the $edition engine corpus and stage templates first" >&2; exit 1;
     }
     build="$repo_dir/out/android-$edition"
-    launcher=OFF
-    [[ $region != us ]] || launcher=ON
     cmake -S . -B "$build" "${toolchain[@]}" "${RELEASE_CMAKE_ARGS[@]}" \
-        "-DMGS_ANDROID_LAUNCHER=$launcher" "-DCMAKE_FIND_ROOT_PATH=$sdl/install" "-DSDL3_DIR=$sdl/install/lib/cmake/SDL3" \
+        -DMGS_ANDROID_LAUNCHER=ON "-DCMAKE_FIND_ROOT_PATH=$sdl/install" "-DSDL3_DIR=$sdl/install/lib/cmake/SDL3" \
         "-DVulkan_INCLUDE_DIR=${sysroots[0]}/usr/include" -DPORTABLEKIT_ANDROID_APP=ON \
         -DPORTABLEKIT_RELEASE=ON -DPORTABLEKIT_FFMPEG=bundled
     targets=("$RELEASE_TARGET" portablekit_templates)

@@ -36,13 +36,19 @@ namespace {
 
 constexpr std::uint32_t kBase = 0x08804000u;
 
+constexpr InstallEdition kEditions[] = {
+    {"ULES01003", "c4790bf9e3420eb885a64fcedf2ef682b891d70c434092ecb5f1c62a4c86c61b",
+     "8291454649b98b5b51fcd28352dbba42b9ce8722d21a01e84e9a2464cce7ecd3"},
+    {"ULJM05261", "daa34f17a345329d4a14602d58c72c9a70108c2b9ce335451dd2e97260d91bfb",
+     "1f8f93490d7f5cc57f2e8eec6e70c1f5b6474dd367ddbfd31ce87ef78228a2dc"},
+    {"ULUS10290", "b939e63771a74ff47465751cfef8ed4f57c35ddd3009cc99d6607064e789ed91",
+     "61eaaaa771e5dabcca07b6df62137e39709caa62030f5cc8ddc809e333a6943b"},
+};
+
 struct Release {
-    const char *disc_id;
+    const InstallEdition &edition;
     const char *disc_id_display;
     const char *release_name;
-    // EBOOT.BIN, and what it decrypts to (identical to BOOT.BIN on the disc).
-    const char *encrypted_executable_sha256;
-    const char *executable_sha256;
     // The engine's routine appending a 32-bit value to a network message, and
     // the return address of the lobby join request's call to it (savempo.hpp).
     std::uint32_t append_u32;
@@ -71,27 +77,21 @@ struct Release {
 
 #if defined(MGS_REGION_EU)
 // Five text languages on the disc, with English as the default.
-constexpr Release kRelease{"ULES01003", "ULES-01003", "the European release (version 1.00)",
-                           "c4790bf9e3420eb885a64fcedf2ef682b891d70c434092ecb5f1c62a4c86c61b",
-                           "8291454649b98b5b51fcd28352dbba42b9ce8722d21a01e84e9a2464cce7ecd3",
+constexpr Release kRelease{kEditions[0], "ULES-01003", "the European release (version 1.00)",
                            0x1446B0u, 0x13966Cu, 0x299A2Cu, 0xB9B84u, 0x1E6930u, 0x17A6D0u, 0x49968u, 0x170F6Cu, 0x41FDCu, 1u,
                            {"ULES01003001", "ULES01003002", "ULES01003003"},
                            0x15A68u, 0x19E318u, 0x46738u, 104u, 0x33190u, 0x330B0u, 0x32F14u};
 constexpr std::uint32_t kSound2 = 0x08AB3100u, kSound2Data = 0x2C3A4u;
 #elif defined(MGS_REGION_JP)
 // Japanese console, Japanese.
-constexpr Release kRelease{"ULJM05261", "ULJM-05261", "the Japanese release (version 1.03)",
-                           "daa34f17a345329d4a14602d58c72c9a70108c2b9ce335451dd2e97260d91bfb",
-                           "1f8f93490d7f5cc57f2e8eec6e70c1f5b6474dd367ddbfd31ce87ef78228a2dc",
+constexpr Release kRelease{kEditions[1], "ULJM-05261", "the Japanese release (version 1.03)",
                            0x1424DCu, 0x137498u, 0x295E0Cu, 0xB8544u, 0x1E2D10u, 0x1732B0u, 0x48DB4u, 0x16A82Cu, 0x41430u, 0u,
                            {"ULJM05261001", "ULJM05261002", "ULJM05261003"},
                            0x157C0u, 0x196D18u, 0x45B84u, 103u, 0x33048u, 0x32F68u, 0x32DCCu};
 constexpr std::uint32_t kSound2 = 0x08AAF100u, kSound2Data = 0x2C924u;
 #else
 // North American console, English.
-constexpr Release kRelease{"ULUS10290", "ULUS-10290", "the North American release (version 1.01)",
-                           "b939e63771a74ff47465751cfef8ed4f57c35ddd3009cc99d6607064e789ed91",
-                           "61eaaaa771e5dabcca07b6df62137e39709caa62030f5cc8ddc809e333a6943b",
+constexpr Release kRelease{kEditions[2], "ULUS-10290", "the North American release (version 1.01)",
                            0x142598u, 0x137554u, 0x294D5Cu, 0xB8644u, 0x1E1C60u, 0x1731F0u, 0x48E1Cu, 0x16A754u, 0x41498u, 1u,
                            {"ULUS10290001", "ULUS10290002", "ULUS10290003"},
                            0x157C0u, 0x196C18u, 0x45BECu, 103u, 0x330A0u, 0x32FC0u, 0x32E24u};
@@ -256,16 +256,19 @@ const GameProfile &game() {
         .project_name = "Portable Ops+ Native",
         .env_prefix = "MGSPOP",
         .data_organization = "PortableOpsPlusNative",
-        .data_application = kRelease.disc_id,
+        .data_application = kRelease.edition.disc_id,
 
-        .disc_id = kRelease.disc_id,
+        .disc_id = kRelease.edition.disc_id,
         .disc_id_display = kRelease.disc_id_display,
         .game_title = "METAL GEAR SOLID PORTABLE OPS +",
         .executable_path_on_disc = "PSP_GAME/SYSDIR/EBOOT.BIN",
         .param_sfo_path_on_disc = "PSP_GAME/PARAM.SFO",
         .release_name = kRelease.release_name,
-        .encrypted_executable_sha256 = kRelease.encrypted_executable_sha256,
-        .executable_sha256 = kRelease.executable_sha256,
+        .encrypted_executable_sha256 = kRelease.edition.encrypted_executable_sha256,
+        .executable_sha256 = kRelease.edition.executable_sha256,
+#if defined(MGS_ANDROID_MULTI_REGION)
+        .install_editions = kEditions,
+#endif
         .decryption_tag = mgs::kUmdTag,
         .decryption_key = {},
         .decryption_key_table = mgs::kUmdKeyTable,
@@ -278,7 +281,7 @@ const GameProfile &game() {
         // Stage code arrives as modules (PSP_GAME/USRDIR/stage), not overlay slots.
         .overlay_slots = {},
 
-        .save_game_name = kRelease.disc_id,
+        .save_game_name = kRelease.edition.disc_id,
         .save_folders = kSaveFolders,
         .save_archive = []() {
             static constexpr SaveArchive reports{101, 100, "Battle report", "Save new report"};
@@ -286,7 +289,7 @@ const GameProfile &game() {
         }(),
         .other_game_saves = kPortableOpsSaves,
 
-        .adhoc_product_code = kRelease.disc_id,
+        .adhoc_product_code = kRelease.edition.disc_id,
         .infrastructure_host = &mgs::savempo_host,
         .infrastructure_url = &mgs::savempo_url,
         .default_infrastructure_server = "SaveMPO",
