@@ -1,9 +1,6 @@
 #pragma once
 
-// What a new player starts with: the game as it plays on a PSP, drawn with
-// what a PC has. Only the picture and its smoothness change; gameplay
-// features stay off until the player turns them on. settings.ini keeps a
-// player's own choices, so this reaches only new players and reset settings.
+// Saved settings take priority over these first-run and reset defaults.
 
 #include "settings/settings.hpp"
 
@@ -12,13 +9,18 @@ namespace mgs {
 inline void settings_defaults(portablekit::settings::Settings &values) {
     using namespace portablekit::settings;
     values.fullscreen = true;
-    values.internal_scale = 0u;  // the window's own size
     values.aspect = Aspect::Fill;
+#if defined(PORTABLEKIT_ANDROID_APP)
+    // Use PSP-height render targets and the framework's single-sample, native-rate defaults.
+    values.internal_scale = 1u;
+#else
+    values.internal_scale = 0u;  // the window's own size
     values.msaa = 4u;
     values.anisotropy = 16u;
     values.detail_distance_percent = 200u;
     values.frame_rate = FrameRate::Display;
     values.interpolation_lead_percent = 100u;
+#endif
 }
 
 } // namespace mgs

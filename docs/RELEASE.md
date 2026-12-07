@@ -15,7 +15,8 @@ shared function templates.
 Linux x86-64 and Windows x64. macOS, Android, ARM and Steam Deck
 certification are out of scope. Multiplayer is labelled experimental.
 
-All open feature and verification work targets RC3. Android is deferred.
+Android arm64 APKs build from the same checkout. See the Android section in
+[BUILDING.md](BUILDING.md) for packaging and installation.
 
 ## Building a candidate
 

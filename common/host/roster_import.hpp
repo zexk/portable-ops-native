@@ -5,7 +5,14 @@
 #include "soldier_types.h"
 
 #if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_ANDROID_APP)
+#include "platform/android_jni.hpp"
+#include <cstdio>
+#include <fstream>
+#include <unistd.h>
+#else
 #include "ui/file_browser.hpp"
+#endif
 #include "ui/widgets.hpp"
 #endif
 
@@ -108,12 +115,49 @@ inline void install_donor(const char *legacy_disc) {
     }
 }
 
-#if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_ANDROID_APP)
+inline void choose_android_save() {
+    namespace android = portablekit::android;
+    const auto tree = android::pick_folder();
+    if (!tree) return;
+    try {
+        const auto files = android::list_folder(android::tree_root(*tree));
+        if (!files) throw std::runtime_error("Cannot read the chosen folder.");
+        const auto root = install::user_data_directory();
+        const auto folder = root / (selected == root / "roster-a" ? "roster-b" : "roster-a");
+        fs::create_directories(folder);
+        // Keep only the two roster files. Bound reads even for document
+        // providers that return pipes or report no size.
+        for (const char *name : {"PARAM.SFO", kFile}) {
+            const auto entry = std::find_if(files->begin(), files->end(), [name](const auto &file) {
+                return !file.directory && file.name == name;
+            });
+            if (entry == files->end()) throw std::runtime_error("Choose the individual PO save folder.");
+            const int fd = android::open_document(entry->uri, "r");
+            if (fd < 0) throw std::runtime_error("Cannot open the selected save.");
+            std::unique_ptr<std::FILE, decltype(&std::fclose)> input(fdopen(fd, "rb"), &std::fclose);
+            if (!input) {
+                close(fd);
+                throw std::runtime_error("Cannot read the selected save.");
+            }
+            const auto limit = entry->name == "PARAM.SFO" ? 65536u : size(MPO_PO_EU) + 32u;
+            std::vector<char> bytes(limit + 1);
+            const auto count = std::fread(bytes.data(), 1, bytes.size(), input.get());
+            if (count > limit || std::ferror(input.get())) throw std::runtime_error("Invalid PO save file.");
+            std::ofstream out(folder / name, std::ios::binary);
+            out.write(bytes.data(), count);
+            out.close();
+            if (!out) throw std::runtime_error("Could not keep a copy of the PO save.");
+        }
+        select(folder);
+    } catch (const std::exception &error) { status = error.what(); }
+}
+#elif defined(PORTABLEKIT_HAS_RENDERER)
 inline std::unique_ptr<portablekit::ui::FileBrowser> browser;
 #endif
 
 inline bool screen([[maybe_unused]] bool back) {
-#if defined(PORTABLEKIT_HAS_RENDERER)
+#if defined(PORTABLEKIT_HAS_RENDERER) && !defined(PORTABLEKIT_ANDROID_APP)
     using portablekit::ui::FileBrowser;
     if (!browser) return false;
     const auto result = browser->frame(back);
@@ -130,6 +174,9 @@ inline void draw() {
     using namespace portablekit::ui;
     const std::string detail = status.empty() ? install::path_to_utf8(selected.filename()) : status;
     if (button_row("Choose PO save for import…", {false, detail, "Uses this Portable Ops save when starting a new game."})) {
+#if defined(PORTABLEKIT_ANDROID_APP)
+        choose_android_save();
+#else
         FileBrowser::Options options;
         options.extensions.clear();
         options.empty_note = "No folders here.";
@@ -140,6 +187,7 @@ inline void draw() {
         };
         browser = std::make_unique<FileBrowser>(selected.empty() ? FileBrowser::home() : selected.parent_path(),
                                                 std::move(options));
+#endif
     }
     if (!selected.empty() && button_row("Clear PO import source")) select({});
 #endif

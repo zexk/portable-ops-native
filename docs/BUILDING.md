@@ -282,3 +282,39 @@ or password checks, or ten accounts, per ten minutes, and hold 32
 connections. `--game` supplies the defaults file
 required by the client. See `mpo-server --help`
 for server options and [PROTOCOL.md](../server/PROTOCOL.md) for the protocol.
+
+## Android
+
+Build on Linux with JDK 17 or 21, CMake, Ninja, glslangValidator, Python 3,
+make, zip, Android SDK Platform 35, Build Tools 35.0.0 and NDK r28c. First
+generate all three regions' engine and module corpora for the game, and the
+shared stage templates using the desktop tools above. The Android build consumes the same
+sources. It produces arm64-v8a code for Android 10 (API 29) and Vulkan 1.1.
+
+Set `ANDROID_HOME` to the SDK, `ANDROID_NDK` to the NDK and `SDL_SRC` to
+the extracted SDL3 source tree pinned in `portablekit/packaging/sources.sh`.
+Set `FONT_DIR` to a directory containing that file's pinned
+`NotoSansCJKjp-Regular.otf` and `NotoSansCJK-LICENSE.txt`. Use absolute
+paths. Run from the game checkout:
+
+```sh
+CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/package-android.sh po
+adb install -r out/android/po/PortableOpsNative.apk
+```
+
+Use `po` for Portable Ops or `pop` for Portable Ops+. Each APK supports the
+US, European and Japanese discs. Choose the PSP ISO during setup. Its disc ID and
+executable identify the edition. Later launches identify the installed executable
+automatically. To switch discs, use “Set up game data again”. The package
+ID and local signing key match the previous US build. To bring over saves
+from a previous EU or JP test app, export them there and import them in the
+combined app. PO's optional Peace Walker imports also use the
+Android document picker and take a separate PW PSP ISO.
+Regional voice selection copies the alternate disc to app storage. For PO+
+roster import, export the PO save first, then choose its individual save
+folder (containing PARAM.SFO and 00000000.000) in the Android picker.
+
+Local builds use a test signing key kept in the edition's build directory.
+Keep that key to install updates over existing saves, or set `KEYSTORE`,
+`KEY_ALIAS` and `KEYSTORE_PASS` for a persistent signing key. `DEBUGGABLE=1`
+enables access to the app log with `adb shell run-as`.

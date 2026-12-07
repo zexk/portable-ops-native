@@ -202,7 +202,9 @@ const GameProfile &game() {
         .release_name = kRelease.release_name,
         .encrypted_executable_sha256 = kRelease.edition.encrypted_executable_sha256,
         .executable_sha256 = kRelease.edition.executable_sha256,
+#if !defined(PORTABLEKIT_ANDROID_APP) || defined(MGS_ANDROID_MULTI_REGION)
         .install_editions = kEditions,
+#endif
         .decryption_tag = mgs::kUmdTag,
         .decryption_key = {},
         .decryption_key_table = mgs::kUmdKeyTable,
