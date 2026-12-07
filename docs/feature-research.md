@@ -65,8 +65,8 @@ written); rewind needs a policy for disk side effects as well.
 
 ## Android
 
-On the experimental Android branch, [the packaging script](../scripts/package-android.sh)
-builds one arm64-v8a APK per game with three regional engines. [Build instructions](BUILDING.md#android-experimental-branch)
+[The Android packaging script](../scripts/package-android.sh)
+builds one arm64-v8a APK per game with three regional engines. [Build instructions](BUILDING.md#android)
 cover the NDK, signing and disc images. Android remains outside RC3.
 
 PO US 1.02 (ULUS-10202), port commit 05d700b, Android 15 emulator: the

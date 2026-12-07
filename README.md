@@ -1,6 +1,6 @@
 # Portable Ops Native
 
-Native PC ports of Metal Gear Solid: Portable Ops and Portable Ops+, built by
+Native ports of Metal Gear Solid: Portable Ops and Portable Ops+, built by
 static recompilation on [PortableKit](https://github.com/zexk/PortableKit).
 Linux, Windows and Android (arm64), using Vulkan and SDL3.
 
@@ -33,14 +33,15 @@ Requires a Vulkan-capable GPU and your own unmodified PSP ISO.
 On Android 10 or later, install the arm64 APK for your game, open it and
 choose your ISO with the Android document picker.
 
-On desktop
+Desktop installation
 
 1. Extract the Windows or Linux package for your game.
 2. Run `PortableOpsNative` or `PortableOpsPlusNative` (`.exe` on Windows).
 3. Select your ISO when setup opens.
 
 Setup detects the US, European or Japanese edition from the disc ID and
-executable hash. Later launches open the last installed edition. Run with
+executable hash. Later launches open the last installed edition. On Android,
+use “Set up game data again” to switch discs. On desktop, run with
 `--install` to change discs, or pass an ISO path to use it in place and play.
 Keep the bundled engines, libraries, overlays and fonts beside the executable.
 
