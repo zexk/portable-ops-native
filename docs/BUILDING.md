@@ -285,6 +285,11 @@ for server options and [PROTOCOL.md](../server/PROTOCOL.md) for the protocol.
 
 ## Android
 
+GitHub Actions runs the Android packager for PO and PO+ on pushes and pull
+requests. Synthetic registries and overlays let CI compile all three regional
+hosts, check the APK library inventory and verify signing without a game ISO.
+Gameplay checks require the real generated corpora described below.
+
 Build on Linux with JDK 17 or 21, CMake, Ninja, glslangValidator, Python 3,
 make, zip, Android SDK Platform 35, Build Tools 35.0.0 and NDK r28c. First
 generate all three regions' engine and module corpora for the game, and the

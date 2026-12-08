@@ -17,3 +17,65 @@ jobs:
           python3 scripts/test-release-audit.py
           python3 -m compileall -q scripts server
           git diff --check
+
+  android:
+    name: Android arm64 APK (${{ matrix.game }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: po
+            app: PortableOpsNative
+          - game: pop
+            app: PortableOpsPlusNative
+    env:
+      GAME: ${{ matrix.game }}
+      APP: ${{ matrix.app }}
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache glslang-tools ninja-build
+          ndk_version=28.2.13676358
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$ndk_version"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$ndk_version" >> "$GITHUB_ENV"
+          # The packager selects the newest installed platform and build tools.
+          # Expose just the versions under test, independent of runner updates.
+          sdk="$RUNNER_TEMP/ci-sdk"
+          mkdir -p "$sdk/platforms" "$sdk/build-tools"
+          ln -s "$ANDROID_HOME/platforms/android-35" "$sdk/platforms/"
+          ln -s "$ANDROID_HOME/build-tools/35.0.0" "$sdk/build-tools/"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned SDL and font sources
+        run: |
+          source portablekit/packaging/sources.sh
+          cd "$RUNNER_TEMP"
+          curl -fLsS --retry 3 "$SDL3_URL" -o SDL.tar.gz
+          echo "$SDL3_SHA256  SDL.tar.gz" | sha256sum -c
+          tar -xzf SDL.tar.gz
+          mkdir font
+          curl -fLsS --retry 3 "$NOTO_CJK_URL" -o font/NotoSansCJKjp-Regular.otf
+          curl -fLsS --retry 3 "$NOTO_CJK_LICENSE_URL" -o font/NotoSansCJK-LICENSE.txt
+          echo "SDL_SRC=$RUNNER_TEMP/SDL3-$SDL3_VERSION" >> "$GITHUB_ENV"
+          echo "FONT_DIR=$RUNNER_TEMP/font" >> "$GITHUB_ENV"
+      - name: Build and audit three-region fixture APK
+        run: |
+          python3 .github/scripts/android-fixtures.py "$GAME"
+          scripts/package-android.sh "$GAME"
+      - name: Verify APK signature and manifest
+        run: |
+          apk="out/android/$GAME/$APP.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='io.github.zexk.$APP'" "$RUNNER_TEMP/badging.txt"
+          grep -Fx "sdkVersion:'29'" "$RUNNER_TEMP/badging.txt"
+          grep -Fx "targetSdkVersion:'35'" "$RUNNER_TEMP/badging.txt"
