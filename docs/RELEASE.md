@@ -73,8 +73,9 @@ contacts an external service.
 - Windows builds are tested under Wine only.
 - European and Japanese editions are swept headless and tried in game
   only briefly (voice discs, Game Sharing, other games' saves).
-- Android APKs are tested on an emulator only: no phone GPU timing, touch
-  controls or sustained play yet.
+- Android: PO US ran on a Redmi Note 11 (user, 2026-12-09) with poor
+  performance, cause unmeasured. Other editions ran on an emulator only;
+  no phone GPU timing, touch control or sustained play checks yet.
 
 ## Per-archive acceptance
 

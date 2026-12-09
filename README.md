@@ -196,7 +196,7 @@ host allows extras is listed with " *" after its name.
 - Windows builds have been tested under Wine; native Windows acceptance and
   full campaign testing are pending.
 - The European and Japanese editions are new and tried in game only briefly.
-- Android is experimental and tested on an emulator, not yet on a phone.
+- Android is experimental. PO US runs on a Redmi Note 11, but slowly.
 - GAME SHARING on PO's title menu ends at once: every player runs the full
   game, so use FREE VS for the same matches.
 

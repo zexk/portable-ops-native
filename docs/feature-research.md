@@ -91,6 +91,10 @@ The emulator used arm64 translation and SwiftShader. Physical phone GPU
 timing, sustained play, and touch controls (L/R, camera drag and quick
 equip) still need on-device verification.
 
+PO US ran on a Redmi Note 11 (Snapdragon 680, Adreno 610), user,
+2026-12-09: poor performance. Cause unmeasured: GPU, CPU
+or the device class. Next: the F3 overlay's guest and render times there.
+
 ## Frame interpolation: moving 2D elements
 
 The briefing's area list and the HUD showed doubles, and moving 2D elements

@@ -11,7 +11,8 @@
 - **Android** (arm64, Android 10 or later, experimental): one APK per game
   with all three regions. Choose the ISO, voice discs, PO saves and Peace
   Walker sources with the Android file picker. Starts at the PSP's
-  resolution and frame rate. Tested on an emulator, not yet on a phone.
+  resolution and frame rate. PO US runs on a Redmi Note 11, but slowly;
+  phone performance is not yet good.
 - **Language**: Game > Language.
   - European editions choose English, French, German, Italian or Spanish
     text.
@@ -139,8 +140,8 @@
 
 ### Not in this release
 
-- Native Windows testing (Windows builds are tested under Wine), Android on
-  a phone, and ad hoc play between two computers.
+- Native Windows testing (Windows builds are tested under Wine), good
+  performance on phones, and ad hoc play between two computers.
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 
