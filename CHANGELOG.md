@@ -1,64 +1,146 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc3 (2026-12-09, prerelease)
 
-- `mpo-server` security: Online Trade no longer accepts an empty session
-  for an account that has not logged in since the server started. Logins
-  need a fresh challenge each try, secrets are compared in constant time,
-  and refused logins no longer log the password proof. Ten failed logins
-  or password checks, or ten new accounts, from one address pause it for
-  ten minutes. Changing or deleting a password ends the account's session.
-- `mpo-server` stays responsive: a client that stops reading, or reads a
-  trickle, holds the server up five seconds at most; a web request must
-  arrive whole within 20 s, its headers under 8 KiB; silent game connections
-  close after 10 minutes (the game's keepalive comes every 50 s); one
-  address may hold 32 connections. Unknown messages log their first 64
-  bytes only. Trades are saved atomically.
-- `mpo-server` Cyber-Survival: the Commander's careers change the battle
-  (Athlete more attacks, Doctor stronger healing, Spy weakens the
-  opponents, and 18 more; PO uses the six its game sends), and so do the
-  soldiers' kinds: a team all of one kind (USSR soldiers aim better,
-  scientists shrug off explosives, non-combatants retreat early), the
-  Commander's kind and 21 unique Commanders (Naked Snake is harder to hit,
-  Jonathan cancels the first turn's attacks). All as players described
-  them. PO wins take prisoners by the game's own list of unique
-  characters.
-- `mpo-server` Online Trade honors the **soldier type** condition: a strict
-  offer for, say, KGB soldiers only trades for a KGB soldier.
-- Discord status names the online lobby you are in ("Online lobby -
-  SOLID_SNAKE"), from the server list the game reads at login.
-- `mpo-server` counts **Data Reload** for PO+ accounts: each lobby save
-  reports the save's serial, and one at or below the last means an older
-  save was put back. Player info and the PLUS leaderboards show the count.
+### New
+
+- **European and Japanese editions** of both games: PO ULES-00645 1.01 and
+  ULJM-05193 1.02, PO+ ULES-01003 1.00 and ULJM-05261 1.03. One package per
+  game holds all three regions; setup picks the engine from the disc.
+  These editions are new and have been tried in game only briefly.
+- **Android** (arm64, Android 10 or later, experimental): one APK per game
+  with all three regions. Choose the ISO, voice discs, PO saves and Peace
+  Walker sources with the Android file picker. Starts at the PSP's
+  resolution and frame rate. Tested on an emulator, not yet on a phone.
+- **Language**: Game > Language.
+  - European editions choose English, French, German, Italian or Spanish
+    text.
+  - **Choose voice disc...** takes another region's ISO of the same game,
+    then **Voices** switches gameplay voices, PO's story movies, PO+'s
+    opening narration and the PO+ US and JP trailer audio.
+- **Quick equip** (both games, Game > Controls, off by default): a D-pad
+  direction equips that inventory slot without the item wheel. Holding it,
+  L drops the item and R sends it to base. The D-pad no longer turns the
+  camera.
+- **Difficulty** (Game > Difficulty): play at the game's own Easy, Normal or
+  Extreme whatever the save was started on. Saves keep their own.
 - **Rumble** (Game tab, off by default): the controller vibrates when you
   lose life, harder the more you lose, pulses with each of your shots, and
   vibrates when a CQC throw starts. Not yet tried with a controller in
   hand.
-- Accept PPSSPP texture packs using the legacy `quick` hash, including
-  packs that omit the hash setting. Match their texture keys at runtime
-  and show the correct hash name in the import screen.
-- Mouse camera (PO): sideways mouse motion turns the third-person camera by
-  its own degrees, without the stick's speed limit or its lag.
-  `MGSPO_MOUSE_VIA_STICK=1` restores the old path.
-- Radar: its rim and noise ring are drawn again (2D lines were dropped).
-- **Stock rules in my games** (Network > Online games, off by default):
-  players of this port play the games you host without crouchwalking, a
-  field of view or detail distance above 100%, or the direct mouse camera.
-  The same page lists the extras the other players in your game have on.
-  In a game hosted on a PSP or in PPSSPP, players of this port play by
-  stock rules.
-  `mpo-server` lists a room whose host allows extras with " *" after its
-  name.
-- Online: the game is told the address this PC's default route uses, not the
-  first adapter listed. The lobby's router port mapping (UPnP) and joins
-  between players on one network no longer pick a Hyper-V, Docker or VPN
-  adapter's address.
-  Players still on 0.1.0-rc2 skip region translation for a player who has
-  extras on.
+- **Recruitment** (Game > Recruitment, off by default)
+  - **Virtual access points** add a new access point to each Access Point
+    Scan (PO) or AP Scout (PO+), for Ethernet or no Wi-Fi nearby.
+  - **e-AMUSEMENT access points** (PO+ JP) and **Retail promotion access
+    points** (PO JP) cycle through the promotion networks those releases
+    rewarded.
+  - PO's ACCESS POINT SCAN finds the Wi-Fi networks around the computer.
+  - **GPS Scan**: Network > GPS receiver > Location takes latitude and
+    longitude, for example `35.68, 139.69`.
+- **Other games' saves** (PO, Game tab, all off): stands in for Metal Gear
+  Ac!d, Ac!d 2, the Digital Graphic Novel and a PO save named 201, so a
+  cleared game gets Teliko, Venus, Zero and Gako at the title.
+- **Local Cyber-Survival** (both games, Game > Cyber-Survival, on by
+  default): Cyber-Survival runs on your computer. Any account ID and
+  password log in and your team fights patrols. PO+ wins bring volunteers;
+  PO takes prisoners. **Battles at once** fights all four battles as soon
+  as you send a team. The battle report picker lists reports newest first,
+  and PortableKit's Saves menu imports, exports and backs them up.
+- **PO units in PO+ from any region**: Game > Choose PO save for import.
+- **Discord status** (both games, Game tab, off by default): your area or
+  screen, the online lobby you are in ("Online lobby - SOLID_SNAKE") and the
+  time played, with the game's artwork. It talks only to the Discord app on
+  the same computer.
+- **Online**
+  - PO plays online too, with PO+ players in ORIGINAL mode. Players of every
+    region meet in one lobby; soldiers are translated between regions.
+  - The Network tab is back: one player hosts, the others join, for both
+    games' ad hoc modes. Not yet tried in a game.
+  - **Stock rules in my games** (Network > Online games, off by default):
+    players of this port play the games you host without crouchwalking, a
+    field of view or detail distance above 100%, or the direct mouse
+    camera. The same page lists the extras the other players in your game
+    have on. In a game hosted on a PSP or in PPSSPP, players of this port
+    play by stock rules. Players still on 0.1.0-rc2 skip region translation
+    for a player who has extras on.
+- **`mpo-server`**
+  - Rooms, player lists, match statistics, leaderboards (Total and This
+    Week, rule filters), player info and Vs. Rating.
+  - Accounts: create in game, change password, delete.
+  - **Online Trade** pairs waiting offers, keeps them across restarts,
+    honors every condition (partner, LIFE, Stamina, Sense, skill, career,
+    soldier type) and returns unpaired offers after seven days.
+  - **Cyber-Survival**: deployments, scheduled battles, reports, prisoners,
+    rankings, friend list and blacklist. The Commander's careers change the
+    battle (Athlete more attacks, Doctor stronger healing, Spy weakens the
+    opponents, and 18 more; PO uses the six its game sends), and so do the
+    soldiers' kinds: a team all of one kind (USSR soldiers aim better,
+    scientists shrug off explosives, non-combatants retreat early), the
+    Commander's kind and 21 unique Commanders (Naked Snake is harder to
+    hit, Jonathan cancels the first turn's attacks). All as players
+    described them.
+  - Counts **Data Reload** for PO+ accounts when an older save is put back.
+  - Lists a room whose host allows extras with " *" after its name.
+- **Ultrawide**: under Fill, screens without the 3D view (title, briefing,
+  comics) keep the PSP's shape with bars. `MGSPO_STRETCH_2D=1` (PO) or
+  `MGSPOP_STRETCH_2D=1` (PO+) stretches them as before.
+- PPSSPP texture packs using the legacy `quick` hash, including packs that
+  omit the hash setting.
+
+### Changed
+
+- Stage code is compiled once for every edition of both games, from shared
+  function templates, so one package can carry all three regions.
+- Third-person camera
+  - Yaw stops when the stick returns to its dead zone.
+    `MGSPO_CAMERA_COAST=1` or `MGSPOP_CAMERA_COAST=1` restores the
+    original deceleration.
+  - Camera speed and mouse sensitivity apply on both axes, over a wider
+    range in PO+.
+  - Mouse (PO): sideways motion turns the camera by its own degrees,
+    without the stick's speed limit or its lag. `MGSPO_MOUSE_VIA_STICK=1`
+    restores the old path.
+- Online: the game is told the address this PC's default route uses, not
+  the first adapter listed, so the lobby's UPnP port mapping and joins on
+  one network no longer pick a Hyper-V, Docker or VPN adapter.
+- `mpo-server` security: logins need a fresh challenge each try, secrets
+  are compared in constant time and refused logins no longer log the
+  password proof. Ten failed logins or password checks, or ten new
+  accounts, from one address pause it for ten minutes. Changing or deleting
+  a password ends the account's session. Online Trade no longer accepts an
+  empty session for an account that has not logged in since the server
+  started.
+- `mpo-server` stays responsive: a client that stops reading holds the
+  server up five seconds at most; a web request must arrive whole within
+  20 s, its headers under 8 KiB; silent game connections close after 10
+  minutes; one address may hold 32 connections. Unknown messages log their
+  first 64 bytes only. Trades are saved atomically.
+- Programs carry each game's icon.
+
+### Fixed
+
 - Frame interpolation: moving HUD and menu elements no longer overshoot and
   snap back with Prediction, and a scrolling list's letters no longer slide
   across it or overlap the row leaving it. A list's highlight switches rows
-  without the faint red afterimage between frames.
+  without a faint red afterimage between frames.
+- The radar's rim and noise ring are drawn again.
+- With Swap sticks in first person on, strafing with L in third person
+  swapped the sticks too.
+- The mouse never turned the camera, and the stick and camera keys ignored
+  Camera speed in third person.
+- F12 screenshots kept the FPS counter, an open menu and the "Screenshot
+  saved" notice.
+- The crouchwalk import's folder browser closed on an unreadable folder.
+- GAME SHARING on PO's title menu hung; it now ends at once (every player
+  runs the full game, so use FREE VS for the same matches).
+- `mpo-server` refused passwords as PO's keyboard enters them (capitals),
+  and lost the statistics of a player who left during a game's first
+  round.
+
+### Not in this release
+
+- Native Windows testing (Windows builds are tested under Wine), Android on
+  a phone, and ad hoc play between two computers.
 
 ## 0.1.0-rc2 (2026-11-13, prerelease)
 
