@@ -4,7 +4,7 @@ Native ports of Metal Gear Solid: Portable Ops and Portable Ops+, built by
 static recompilation on [PortableKit](https://github.com/zexk/PortableKit).
 Linux, Windows and Android (arm64), using Vulkan and SDL3.
 
-Work in progress. Public packages are not available yet.
+Work in progress. Prerelease packages are on the GitHub releases page.
 [Build from source](docs/BUILDING.md) or check the [release status](docs/RELEASE.md).
 
 ## Features
@@ -195,7 +195,8 @@ host allows extras is listed with " *" after its name.
 - Peace Walker features and multiplayer are experimental.
 - Windows builds have been tested under Wine; native Windows acceptance and
   full campaign testing are pending.
-- The European and Japanese editions are new and not yet tried in game.
+- The European and Japanese editions are new and tried in game only briefly.
+- Android is experimental and tested on an emulator, not yet on a phone.
 - GAME SHARING on PO's title menu ends at once: every player runs the full
   game, so use FREE VS for the same matches.
 

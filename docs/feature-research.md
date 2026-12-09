@@ -67,7 +67,7 @@ written); rewind needs a policy for disk side effects as well.
 
 [The Android packaging script](../scripts/package-android.sh)
 builds one arm64-v8a APK per game with three regional engines. [Build instructions](BUILDING.md#android)
-cover the NDK, signing and disc images. Android remains outside RC3.
+cover the NDK, signing and disc images. Android ships in rc3 as experimental.
 
 PO US 1.02 (ULUS-10202), port commit 05d700b, Android 15 emulator: the
 70 MiB APK installed and opened its Vulkan setup screen. With a matching

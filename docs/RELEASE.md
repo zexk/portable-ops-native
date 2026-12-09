@@ -12,11 +12,10 @@ shared function templates.
 | Portable Ops | `po`, `po-eu`, `po-jp` | ULUS-10202 1.02, ULES-00645 1.01, ULJM-05193 1.02 |
 | Portable Ops+ | `pop`, `pop-eu`, `pop-jp` | ULUS-10290 1.01, ULES-01003 1.00, ULJM-05261 1.03 |
 
-Linux x86-64 and Windows x64. macOS, Android, ARM and Steam Deck
-certification are out of scope. Multiplayer is labelled experimental.
-
-Android arm64 APKs build from the same checkout. See the Android section in
-[BUILDING.md](BUILDING.md) for packaging and installation.
+Linux x86-64 and Windows x64, plus experimental Android arm64 APKs (one per
+game, all three regions; see the Android section in
+[BUILDING.md](BUILDING.md)). macOS, 32-bit ARM and Steam Deck certification
+are out of scope. Multiplayer is labelled experimental.
 
 ## Building a candidate
 
@@ -52,7 +51,8 @@ Android arm64 APKs build from the same checkout. See the Android section in
    saved after downloading the results. The rosters looked the same
    because both clients offered identical records from copies of one save.
 4. Package each title with `scripts/package-linux.sh po|pop` and
-   `scripts/package-windows.py po|pop`. Each archive includes all three regions. Packaging checks module identities
+   `scripts/package-windows.py po|pop`, and each APK with
+   `scripts/package-android.sh po|pop`. Each archive and APK includes all three regions. Packaging checks module identities
    (every overlay library and the templates library), the dependency closure,
    architectures and staged files (no PSP data, disc images, sources or
    build-machine paths).
@@ -71,11 +71,10 @@ contacts an external service.
 - Setup and startup reject unknown regional executables.
 - Short interpreted sequences remain when a stage starts.
 - Windows builds are tested under Wine only.
-- European and Japanese editions are swept headless; their features are
-  mapped statically and not yet tried in game.
-- Frame interpolation of moving 2D elements (the briefing's area list, the
-  HUD) changed against doubles and overshoot; not yet checked live (see
-  feature research).
+- European and Japanese editions are swept headless and tried in game
+  only briefly (voice discs, Game Sharing, other games' saves).
+- Android APKs are tested on an emulator only: no phone GPU timing, touch
+  controls or sustained play yet.
 
 ## Per-archive acceptance
 
