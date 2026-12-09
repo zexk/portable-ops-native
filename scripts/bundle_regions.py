@@ -61,8 +61,21 @@ def bundle(game, stages, archive):
                 raise ValueError(f'Inconsistent supported discs for {edition}')
             supported = discs
             # Copy only audited files. Each engine keeps its original modules,
-            # fonts and runtime libraries beside it, including colliding names.
-            for name, digest in report.pop('files').items():
+            # fonts and runtime libraries beside it, including colliding names,
+            # except the stage templates and the fonts when they are the first
+            # engine's byte for byte: a regional engine then loads the
+            # package's (PortableKit shared_package_directory).
+            audited = report.pop('files')
+            if edition == game:
+                first = audited
+            else:
+                fonts = {n: d for n, d in audited.items() if n.startswith('fonts/')}
+                shared = {n for n, d in audited.items()
+                          if n.startswith('overlays/templates.') and first.get(n) == d}
+                if fonts and fonts == {n: d for n, d in first.items() if n.startswith('fonts/')}:
+                    shared |= fonts.keys()
+                audited = {n: d for n, d in audited.items() if n not in shared}
+            for name, digest in audited.items():
                 target = destination / (program if name == source_program else name)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(stage / name, target)

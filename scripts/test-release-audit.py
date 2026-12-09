@@ -49,6 +49,7 @@ print('Release audit checks passed')
 
 # Regional engines may ship different modules with identical filenames.
 # Their manifests must survive bundling, relocation and a subsequent audit.
+# Templates and fonts identical to the first engine's ship once.
 from unittest.mock import patch
 import zipfile
 import bundle_regions
@@ -59,9 +60,14 @@ with tempfile.TemporaryDirectory() as temporary:
     for edition in ('po', 'po-eu', 'po-jp'):
         stage = root / edition
         (stage / 'overlays').mkdir(parents=True)
-        for name in ('PortableOpsNative.exe', 'overlays/templates.dll'):
+        (stage / 'fonts').mkdir()
+        names = ('PortableOpsNative.exe', 'overlays/templates.dll', 'fonts/font.otf')
+        for name in names:
             (stage / name).write_text(edition)
-        files = {name: sha256(stage / name) for name in ('PortableOpsNative.exe', 'overlays/templates.dll')}
+        (stage / 'fonts/font.otf').write_text('font')
+        if edition == 'po-eu':
+            (stage / 'overlays/templates.dll').write_text('po')
+        files = {name: sha256(stage / name) for name in names}
         (stage / 'RELEASE-MANIFEST.json').write_text(json.dumps({'edition': edition, 'files': files}))
         stages.append(stage)
     archive = root / 'game.zip'
@@ -73,6 +79,8 @@ with tempfile.TemporaryDirectory() as temporary:
     package = root / 'moved package/PortableOpsNative'
     assert verify(package) == 6
     assert (package / 'engines/po-jp/overlays/templates.dll').read_text() == 'po-jp'
+    assert not (package / 'engines/po-eu/overlays').exists()
+    assert not (package / 'engines/po-eu/fonts').exists() and not (package / 'engines/po-jp/fonts').exists()
     (package / 'engines/po-eu/PortableOpsNative.exe').unlink()
     rejects(lambda: verify(package))
 print('Combined regional package checks passed')
