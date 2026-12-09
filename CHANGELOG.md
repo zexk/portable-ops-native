@@ -91,7 +91,8 @@
 ### Changed
 
 - Stage code is compiled once for every edition of both games, from shared
-  function templates, so one package can carry all three regions.
+  function templates, so one package can carry all three regions. The
+  regions share those templates and the fonts, which halves the download.
 - Third-person camera
   - Yaw stops when the stick returns to its dead zone.
     `MGSPO_CAMERA_COAST=1` or `MGSPOP_CAMERA_COAST=1` restores the
