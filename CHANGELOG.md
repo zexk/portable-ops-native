@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Aspect Fill on a screen narrower than the PSP's, such as the Steam Deck's
+  16:10, no longer hides the scene behind a flat grey wall (#11). The wide
+  view also keeps the game's own depth range now.
+
 ## 0.1.0-rc3 (2026-12-09, prerelease)
 
 ### New

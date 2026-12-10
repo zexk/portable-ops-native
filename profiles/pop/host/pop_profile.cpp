@@ -58,9 +58,9 @@ struct Release {
     std::uint32_t set_action;  // the action flag setter (camera.hpp)
     std::uint32_t pad;
     std::uint32_t globals;
-    // The view builder and the x scale it loads (widescreen.hpp).
+    // The view builder and the projection helper it calls (widescreen.hpp).
     std::uint32_t build_view;
-    std::uint32_t x_scale;
+    std::uint32_t projection;
     std::uint32_t stage_request;  // presence.hpp
     std::uint32_t system_language;
     // The three save slots' SAVEDATA_DIRECTORY: the disc id and the slot.
@@ -78,21 +78,21 @@ struct Release {
 #if defined(MGS_REGION_EU)
 // Five text languages on the disc, with English as the default.
 constexpr Release kRelease{kEditions[1], "ULES-01003", "the European release (version 1.00)",
-                           0x1446B0u, 0x13966Cu, 0x299A2Cu, 0xB9B84u, 0x1E6930u, 0x17A6D0u, 0x49968u, 0x170F6Cu, 0x41FDCu, 1u,
+                           0x1446B0u, 0x13966Cu, 0x299A2Cu, 0xB9B84u, 0x1E6930u, 0x17A6D0u, 0x49968u, 0x5EE74u, 0x41FDCu, 1u,
                            {"ULES01003001", "ULES01003002", "ULES01003003"},
                            0x15A68u, 0x19E318u, 0x46738u, 104u, 0x33190u, 0x330B0u, 0x32F14u};
 constexpr std::uint32_t kSound2 = 0x08AB3100u, kSound2Data = 0x2C3A4u;
 #elif defined(MGS_REGION_JP)
 // Japanese console, Japanese.
 constexpr Release kRelease{kEditions[2], "ULJM-05261", "the Japanese release (version 1.03)",
-                           0x1424DCu, 0x137498u, 0x295E0Cu, 0xB8544u, 0x1E2D10u, 0x1732B0u, 0x48DB4u, 0x16A82Cu, 0x41430u, 0u,
+                           0x1424DCu, 0x137498u, 0x295E0Cu, 0xB8544u, 0x1E2D10u, 0x1732B0u, 0x48DB4u, 0x5E214u, 0x41430u, 0u,
                            {"ULJM05261001", "ULJM05261002", "ULJM05261003"},
                            0x157C0u, 0x196D18u, 0x45B84u, 103u, 0x33048u, 0x32F68u, 0x32DCCu};
 constexpr std::uint32_t kSound2 = 0x08AAF100u, kSound2Data = 0x2C924u;
 #else
 // North American console, English.
 constexpr Release kRelease{kEditions[0], "ULUS-10290", "the North American release (version 1.01)",
-                           0x142598u, 0x137554u, 0x294D5Cu, 0xB8644u, 0x1E1C60u, 0x1731F0u, 0x48E1Cu, 0x16A754u, 0x41498u, 1u,
+                           0x142598u, 0x137554u, 0x294D5Cu, 0xB8644u, 0x1E1C60u, 0x1731F0u, 0x48E1Cu, 0x5E27Cu, 0x41498u, 1u,
                            {"ULUS10290001", "ULUS10290002", "ULUS10290003"},
                            0x157C0u, 0x196C18u, 0x45BECu, 103u, 0x330A0u, 0x32FC0u, 0x32E24u};
 constexpr std::uint32_t kSound2 = 0x08AAE100u, kSound2Data = 0x2C924u;
@@ -223,7 +223,7 @@ void module_code_ready(psprecomp::Runtime &runtime, std::string_view name, std::
 void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_savempo_mark(runtime, kSaveMpoMark);
     mgs::match_rules::install_cipher(runtime, kBase + kRelease.append_u32 + 0x5E4u);
-    mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.x_scale});
+    mgs::install_widescreen(runtime, {kBase + kRelease.build_view, kBase + kRelease.projection});
     mgs::presence::install(runtime, kBase + kRelease.stage_request);
     mgs::presence::install_gate(runtime, kGate);
     mgs::difficulty::install(runtime, kDifficulty);
