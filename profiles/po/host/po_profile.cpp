@@ -100,7 +100,7 @@ constexpr std::uint32_t kCameraUpdate = po::at(0x10D304u);
 // step 0x10DD08 from its carried turn at +0x32C.
 constexpr std::uint32_t kOrbitYaw = 0x328u;
 
-// The view builder and the x scale it loads.
+// The view builder and the projection helper it calls (widescreen.hpp).
 constexpr mgs::WidescreenAddresses kWidescreen{po::at(0x41124u), po::at(0x55DE0u)};
 
 // The pad update, the item wheel and the calls its commit, drop and send
