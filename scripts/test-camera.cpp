@@ -15,19 +15,24 @@ const portablekit::input::Bindings &portablekit::input::default_bindings() {
     return bindings;
 }
 const char *portablekit::hle_extension::env(const char *) { return nullptr; }
-std::filesystem::path portablekit::install::user_data_directory() { return {}; }
+std::filesystem::path portablekit::install::user_data_directory(const char *) { return {}; }
 portablekit::install::SettingsEntries portablekit::install::read_settings_file(const std::filesystem::path &) { return {}; }
 portablekit::camera::Rate portablekit::camera::rate(Source) { return {}; }
 portablekit::camera::Turn portablekit::camera::take(Source) { return {}; }
-portablekit::camera::Turn portablekit::camera::take() { return {}; }
+portablekit::camera::Turn held_turn{};
+portablekit::camera::Turn portablekit::camera::take() { return held_turn; }
 void portablekit::camera::discard() {}
 // Stand-in for the runtime's guest call: re-enter the address, then report
 // the return as the real stub does once the guest function has returned.
 psprecomp::Runtime *guest_runtime = nullptr;
+psprecomp::Runtime::RecompiledFunction resume_guest = nullptr;
 void portablekit::hle_extension::call_guest(psprecomp::AllegrexContext &ctx, std::uint32_t address,
-                                           std::span<const std::uint32_t>, GuestReturn after) {
+                                           std::span<const std::uint32_t> arguments, GuestReturn after) {
     assert(guest_runtime != nullptr && "Discovery tests must not execute guest callbacks");
+    for (std::size_t i = 0; i < arguments.size(); ++i) ctx.gpr[4 + i] = arguments[i];
     guest_runtime->registered_function(address)(*guest_runtime, ctx);
+    // An interrupted function resumes where it stopped, past any hook.
+    while (resume_guest != nullptr) std::exchange(resume_guest, nullptr)(*guest_runtime, ctx);
     after(ctx, ctx.gpr[2]);
 }
 std::string portablekit::settings::game_default_name() { return {}; }
@@ -40,6 +45,29 @@ constexpr std::uint32_t kCamera = 0x08800100u;
 constexpr std::uint32_t kUpdate = 0x08801000u;
 int manual_turn = 0;
 bool recentre = false;
+
+// PO+'s flag setter compares the player's flags with a checksum it keeps, and
+// stops the game where they differ (#13). Here the input step is interrupted
+// between working the checksum out and comparing it.
+constexpr std::uint32_t kStep = 0x08802000u, kSetter = 0x08803000u, kResult = 0x1234u;
+std::uint32_t guest_flags = 0u, guest_checksum = 0u, worked_out = 0u, setter_calls = 0u;
+void input_step_resumed(psprecomp::CorpusRuntime &, psprecomp::AllegrexContext &ctx) {
+    assert(worked_out == guest_checksum && "the flags changed inside the game's own check");
+    ctx.gpr[2] = kResult;
+    ctx.pc = ctx.gpr[31];
+}
+void input_step(psprecomp::CorpusRuntime &, psprecomp::AllegrexContext &ctx) {
+    worked_out = guest_flags;
+    ctx.pc = kStep + 0x40u;
+    resume_guest = &input_step_resumed;
+}
+void flag_setter(psprecomp::CorpusRuntime &, psprecomp::AllegrexContext &ctx) {
+    assert(ctx.gpr[4] == 0u && ctx.gpr[5] == 0xd7u && ctx.gpr[6] == 0xffffffffu);
+    guest_checksum = guest_flags |= 1u;
+    ++setter_calls;
+    ctx.gpr[2] = 0u;
+    ctx.pc = ctx.gpr[31];
+}
 
 // Model a generated update that calls its swing helper directly, bypassing
 // runtime registrations for that helper, as the game's same-unit calls do.
@@ -120,8 +148,8 @@ int main(int argc, char **argv) {
                 assert(mgs::look_state.component.address == base);
                 assert(mgs::look_state.step == base + 0x1000u);
             } else {
-                assert(mgs::camera_state.player_input == &update);
-                assert(mgs::camera_state.addresses.player_input == base);
+                assert(mgs::camera_state.player_input.original == &update);
+                assert(mgs::camera_state.player_input.address == base);
                 assert(mgs::camera_state.addresses.set_action == 4u);
             }
         }
@@ -187,12 +215,16 @@ int main(int argc, char **argv) {
     ctx.gpr[4] = player;
     auto &input_settings = portablekit::settings::current();
     input_settings.analog_camera = false;
+    constexpr std::uint32_t input = 0x08804000u;
+    runtime.register_function(input, &update, "input_step");
+    mgs::install_camera(runtime, {input, flags, 0x08816000u, globals});
     const auto check_swap = [&](std::uint32_t held, bool enabled, bool expected) {
         input_settings.swap_sticks_first_person = enabled;
         memory.store32(player + 0x724u, held);
         memory.store16(player + 0x730u, 200u);
         memory.store16(player + 0x73cu, 80u);
-        mgs::player_input(runtime, ctx);
+        ctx.gpr[4] = player;
+        runtime.registered_function(input)(runtime, ctx);
         assert(memory.load16(player + 0x730u) == (expected ? 80u : 200u));
         assert(memory.load16(player + 0x73cu) == (expected ? 200u : 80u));
     };
@@ -200,6 +232,27 @@ int main(int argc, char **argv) {
     check_swap(0x200u, true, true);  // First person.
     check_swap(0x300u, true, true);  // L during first person.
     check_swap(0x200u, false, false);
+
+    // A turning camera marks itself held through the game's setter, once the
+    // step has returned, and the step's own result reaches its caller.
+    runtime.register_function(kStep, &input_step, "input_step");
+    runtime.register_function(kSetter, &flag_setter, "flag_setter");
+    mgs::install_camera(runtime, {kStep, flags, 0x08816000u, globals, kSetter});
+    input_settings.analog_camera = true;
+    flag(7u, false);
+    flag(0x16u, false);
+    memory.store32(player + 0x724u, 0u);
+    for (const float yaw : {0.0f, 20.0f, 20.0f}) {
+        held_turn.yaw_degrees = yaw;
+        const std::uint32_t calls = setter_calls;
+        ctx.gpr[4] = player;
+        runtime.registered_function(kStep)(runtime, ctx);
+        assert(setter_calls == calls + (yaw != 0.0f ? 1u : 0u));
+        assert(ctx.gpr[2] == kResult);
+        assert(!mgs::camera_state.player_input.inner);
+    }
+    held_turn = {};
+    input_settings.analog_camera = false;
 
     // Radial aim: what the game's per-axis look makes of the rewritten bytes,
     // (|byte| - 35)^2 a side, points along the stick and grows with its length.

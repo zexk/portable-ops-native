@@ -44,13 +44,14 @@ struct CameraAddresses {
     std::uint32_t pad;           // the engine's pad state: +0x26 movement yaw
     std::uint32_t globals;       // where the engine keeps the pointer to its control settings
     // The game's own flag setter, called where one is given (PO+, whose setter
-    // checks the local player's flags against checksums and hangs on a mismatch).
+    // checks the local player's flags against checksums and stops the game on a
+    // mismatch).
     std::uint32_t set_action = 0u;
 };
 
 struct CameraState {
     CameraAddresses addresses;
-    psprecomp::Runtime::RecompiledFunction player_input = nullptr;
+    GuestWrap player_input;
     // The camera's orbit yaw (s16, 65536 a turn) where the mouse turns it
     // directly; 0 sends the mouse through the camera stick instead.
     std::uint32_t orbit_yaw = 0u;
@@ -91,18 +92,18 @@ constexpr float kInputPerDegree = 65536.0f / 360.0f / kUnitsPerInput;
 // Sets an action flag as the game does (0xcb58c in PO): in the shared bitset
 // and in the actor's own copy at +0xb84 (the actor table sits 0x5c before it).
 // PO+ keeps the copy at +0xbb0 and checksums both for the local player, so
-// there the game's setter (index, flags..., -1) runs on a copy of the context.
-inline void set_action(psprecomp::Runtime &runtime, const psprecomp::AllegrexContext &ctx, std::uint32_t player,
+// there the game's setter (index, flags..., -1) runs as a call of the game's
+// thread. `ctx` must stand where a guest function has just returned: the
+// thread can be interrupted anywhere before that, also between the setter's
+// checksum and its comparison, and a flag changed there stops the game (#13).
+inline void set_action(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx, std::uint32_t player,
                        std::uint32_t flag) {
     auto &memory = runtime.memory();
     const std::uint32_t index = memory.load32(memory.load32(player + 0x4cu) + 0x28u);
     if (camera_state.addresses.set_action != 0u) {
-        psprecomp::AllegrexContext call = ctx;
-        call.gpr[4] = index;
-        call.gpr[5] = flag;
-        call.gpr[6] = 0xffffffffu;
-        call.gpr[31] = 0u;
-        (void)runtime.invoke_isolated_aot(camera_state.addresses.set_action, call);
+        const std::uint32_t result = ctx.gpr[2];
+        portablekit::hle_extension::call_guest(ctx, camera_state.addresses.set_action, {index, flag, 0xffffffffu},
+                                               [result](auto &returned, std::uint32_t) { returned.gpr[2] = result; });
         return;
     }
     const std::uint32_t bit = 1u << (flag & 31u);
@@ -126,8 +127,9 @@ inline void set_action(psprecomp::Runtime &runtime, const psprecomp::AllegrexCon
     return (held & memory.load32(globals + 0x6cu)) == 0u;
 }
 
-inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::AllegrexContext &ctx, std::uint32_t player,
-                              bool look) {
+// Returns whether the camera turns sideways, which the caller marks with
+// action 0xd7 once it is done (set_action).
+[[nodiscard]] inline bool feed_camera_stick(psprecomp::Runtime &runtime, std::uint32_t player, bool look) {
     auto &memory = runtime.memory();
     using portablekit::camera::Source;
     camera_state.input_ran = true;
@@ -173,11 +175,11 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     carried_yaw = 0.0f;
     carried_pitch = 0.0f;
     const bool pushed = look ? (stick.yaw != 0.0f || stick.pitch != 0.0f) : (stick_yaw != 0.0f || stick_pitch != 0.0f);
-    if (!pushed && motion_yaw == 0.0f && motion_pitch == 0.0f && orbit_degrees == 0.0f) return;
+    if (!pushed && motion_yaw == 0.0f && motion_pitch == 0.0f && orbit_degrees == 0.0f) return false;
     const std::uint32_t pad = camera_state.addresses.pad;
     // Where the game clears the camera stick, it stays clear.
-    if (action(memory, player, 0x13bu) || action(memory, player, 0x79u)) return;
-    if (action(memory, player, 0xbau) && !action(memory, player, 7u)) return;
+    if (action(memory, player, 0x13bu) || action(memory, player, 0x79u)) return false;
+    if (action(memory, player, 0xbau) && !action(memory, player, 7u)) return false;
 
     // The nub's arithmetic: a byte each way from centre, at most -127, the
     // length over 127 at most 1, and a strength of 255 times that, nothing below 0x30.
@@ -217,13 +219,13 @@ inline void feed_camera_stick(psprecomp::Runtime &runtime, const psprecomp::Alle
     // the camera, so Snake walks where the turned camera looks.
     if (x != 0.0f || y != 0.0f || orbit_degrees != 0.0f)
         memory.store32(player + 0x44u, memory.load32(player + 0x44u) | 0x40u);
-    if (static_cast<std::int8_t>(x) != 0 || orbit_degrees != 0.0f) set_action(runtime, ctx, player, 0xd7u);
     // Half a turn at most waits, should the camera update not come. The
     // orbit's yaw grows to the left: a turn to the right lowers it.
     camera_state.orbit_turn =
         std::clamp(camera_state.orbit_turn - orbit_degrees * (65536.0f / 360.0f), -32768.0f, 32768.0f);
     if (direct_pitch)
         camera_state.orbit_pitch_input += wanted_pitch - stick_pitch;
+    return static_cast<std::int8_t>(x) != 0 || orbit_degrees != 0.0f;
 }
 
 // Before the camera update: the mouse's yaw onto the orbit, whole units, the
@@ -312,16 +314,14 @@ inline void radial_aim(psprecomp::GuestMemory &memory, std::uint32_t bytes) {
     }
 }
 
-inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
-    auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
-    const std::uint32_t player = ctx.gpr[4];
-    analog_stalk::before(memory, player);
-    camera_state.player_input(rt, ctx);
+// Once the input step has returned: the sticks as this port reads them.
+inline void after_player_input(psprecomp::Runtime &runtime, psprecomp::AllegrexContext &ctx, std::uint32_t player) {
+    auto &memory = runtime.memory();
     analog_stalk::after(memory, player);
     const portablekit::settings::Settings &settings = portablekit::settings::current();
     const bool strafing = third_person_strafe(memory, player);
     const bool look = !strafing && (action(memory, player, 0xbau) || action(memory, player, 7u));
-    if (settings.analog_camera) feed_camera_stick(static_cast<psprecomp::Runtime &>(rt), ctx, player, look);
+    const bool turns = settings.analog_camera && feed_camera_stick(runtime, player, look);
     // The native locomotion path also tests action 7 when L is held.
     // Keep the stick records in their native order during third-person strafing.
     const bool swapped = first_person_swapped(memory, player);
@@ -331,7 +331,10 @@ inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContex
     if (player == aim_player) aim_share[0] = aim_share[1] = 1.0f;
     // <prefix>_NO_RADIAL_AIM keeps the game's own first-person response.
     static const bool radial = portablekit::hle_extension::env("NO_RADIAL_AIM") == nullptr;
-    if (!look) return;
+    if (!look) {
+        if (turns) set_action(runtime, ctx, player, 0xd7u);
+        return;
+    }
     const std::uint32_t bytes = player + (swapped ? 0x732u : 0x73eu);
     // <prefix>_TRACE_AIM: both sticks as the game left them and the look stick after the rewrite.
     static const bool trace = portablekit::hle_extension::env("TRACE_AIM") != nullptr;
@@ -345,6 +348,24 @@ inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContex
     if (trace && (raw[0] || raw[1] || raw[2] || raw[3]))
         std::cout << "[aim] move " << raw[0] << ' ' << raw[1] << " camera " << raw[2] << ' ' << raw[3] << " look@"
                   << std::hex << (bytes - player) << std::dec << ' ' << s8(bytes) << ' ' << s8(bytes + 1u) << std::endl;
+    if (turns) set_action(runtime, ctx, player, 0xd7u);
+}
+
+// The input step calls other units and can lose the processor in any of them,
+// so its unit handing control back is not its return (guest_wrap.hpp).
+inline void player_input(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &ctx) {
+    GuestWrap &wrap = camera_state.player_input;
+    if (wrap.inner) {
+        wrap.around(rt, ctx, {});
+        return;
+    }
+    auto &runtime = static_cast<psprecomp::Runtime &>(rt);
+    const std::uint32_t player = ctx.gpr[4];
+    analog_stalk::before(runtime.memory(), player);
+    wrap.inner = true;
+    portablekit::hle_extension::call_guest(
+        ctx, wrap.address, {ctx.gpr[4], ctx.gpr[5], ctx.gpr[6], ctx.gpr[7]},
+        [&runtime, player](auto &returned, std::uint32_t) { after_player_input(runtime, returned, player); });
 }
 
 // The look component, entered with the player, its work and a phase. Before
@@ -416,15 +437,12 @@ inline void camera_frame(psprecomp::Runtime &rt) {
     rumble::frame(rt);
 }
 
-inline bool camera_driving() { return camera_state.player_input != nullptr; }
+inline bool camera_driving() { return camera_state.player_input.original != nullptr; }
 
 inline void install_camera(psprecomp::Runtime &runtime, CameraAddresses addresses) {
-    const psprecomp::Runtime::RecompiledFunction original = runtime.registered_function(addresses.player_input);
-    if (original == nullptr || original == &player_input) return;
+    if (!camera_state.player_input.install(runtime, addresses.player_input, &player_input, "mgs_player_input")) return;
     camera_state.addresses = addresses;
-    camera_state.player_input = original;
     analog_stalk::load();
-    runtime.register_function(addresses.player_input, &player_input, "mgs_player_input");
     std::cout << "[camera-stick] second stick feeds the camera stick from 0x" << std::hex << addresses.player_input
               << std::dec << std::endl;
 }
