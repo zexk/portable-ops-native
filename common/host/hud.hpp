@@ -121,6 +121,8 @@ inline std::optional<float> overlay_anchor(const portablekit::gpu::DrawCall &cal
     case 0xE2u:  // Equipment windows and selector, including its full-screen dimmer.
         if (dimmer(call)) return std::nullopt;
         [[fallthrough]];
+    case 0x7Fu:  // Incoming CALL, including its full-width band.
+    case 0xE4u:  // Message box and portrait.
     case 0xA0u:  // Radar and sensor.
     case 0xAAu:  // Life and stamina, including the boss.
     case 0xBCu:  // Clipped map tiles.

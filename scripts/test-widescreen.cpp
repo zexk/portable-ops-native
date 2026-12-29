@@ -106,6 +106,14 @@ void test_hud(psprecomp::Runtime &runtime) {
 
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     assert(!anchor(0x110));  // The GE reuses these addresses.
+
+    group(0x7F, 0x100);
+    group(0xE4, 0x180);
+    call.vertices[0].position[1] = 200;
+    call.vertices[1].position[1] = 272;
+    assert(anchor(0x190) == 240.0f);  // Full-width message box.
+    call.primitive = portablekit::gpu::PrimitiveType::TriangleFan;
+    assert(anchor(0x120) == 240.0f && anchor(0x1E8) == anchor(0x190));  // CALL band and portrait.
 }
 
 int main() {
