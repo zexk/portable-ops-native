@@ -63,6 +63,8 @@ void test_hud(psprecomp::Runtime &runtime) {
     group(0xE2, 0x200);
     group(0xF0, 0x280);
     group(0x96, 0x300);
+    group(0xFD, 0x380);
+    group(0xFE, 0x400);
     // PO+ flips twice between writing the list and the GE drawing it.
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     mgs::view_aspect_frame(runtime, 32.0f / 9);
@@ -78,6 +80,7 @@ void test_hud(psprecomp::Runtime &runtime) {
     assert(!anchor(0x88) && !anchor(0x800, 0x88));
     assert(anchor(0x110) == 240.0f && anchor(0x180) == anchor(0x110));  // Name and gauges.
     assert(!anchor(0x280) && !anchor(0x310));  // Fade and unclassified projected marker.
+    assert(!anchor(0x390) && anchor(0x410) == 240.0f);  // PO+ stage title over the black fade.
     call.primitive = portablekit::gpu::PrimitiveType::Sprites;
     call.vertices.emplace_back().position = {0, 0};
     call.vertices.emplace_back().position = {480, 272};
