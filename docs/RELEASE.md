@@ -1,11 +1,11 @@
 # Releasing
 
-`0.1.0-rc2` is the latest published release (GitHub prerelease, 2026-11-13):
-PO and PO+ North American, on Linux x86-64 and Windows x64. `0.1.0-rc3` adds
-the European and Japanese releases of both games and builds stage code from
-shared function templates.
+`0.1.0-rc3` (GitHub prerelease, 2026-12-09) added the European and Japanese
+releases of both games, Android, and stage code built from shared function
+templates. `0.1.0-rc4` keeps that scope and fixes issues #10, #11 and #13
+and part of #12.
 
-## Scope of rc3
+## Scope of rc3 and rc4
 
 | Game | Editions | Discs |
 | --- | --- | --- |
