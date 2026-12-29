@@ -130,6 +130,7 @@ inline std::optional<float> overlay_anchor(const portablekit::gpu::DrawCall &cal
     case 0xDCu:  // Alternate gauge order.
     case 0xE0u:  // Names and captions, drawn separately from the panels.
     case 0xFBu:  // Speech subtitles and their outline.
+    case 0xFCu:  // Dialogue text and outline inside the E4 message box.
     case 0xFEu:  // PO+ stage title above the fade.
         return 240.0f;
     default:
