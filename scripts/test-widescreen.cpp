@@ -70,6 +70,7 @@ void test_hud(psprecomp::Runtime &runtime) {
     group(0xBC, 0x500);
     group(0xBD, 0x580);
     group(0xBE, 0x600);
+    group(0xF8, 0x680);
     // Both games can append a fade after a flip, before submitting the HUD.
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     group(0x64, 0x1000);
@@ -93,7 +94,7 @@ void test_hud(psprecomp::Runtime &runtime) {
     call.primitive = portablekit::gpu::PrimitiveType::Sprites;
     call.vertices.emplace_back().position = {0, 0};
     call.vertices.emplace_back().position = {480, 272};
-    assert(!anchor(0x210) && !anchor(0x490));  // Equipment and pause dimmers.
+    assert(!anchor(0x210) && !anchor(0x490) && !anchor(0x690));  // Full-screen shades.
     call.vertices[1].position[1] = 12;
     assert(anchor(0x210) == 240.0f);  // Full-width panel parts still belong to their group.
 
@@ -101,6 +102,11 @@ void test_hud(psprecomp::Runtime &runtime) {
     call.vertices[0].position = {240, 8};
     call.vertices[1].position = {472, 264};
     assert(anchor(0x490) == 240.0f && anchor(0x510) == anchor(0x490));
+
+    call.vertices[0].position = {324, 248};
+    call.vertices[1].position = {397, 263};
+    assert(anchor(0x690) == 240.0f);  // Cancel button on the mission confirmation.
+
     call.primitive = portablekit::gpu::PrimitiveType::TriangleFan;
     call.texture.enabled = true;
     call.vertices[0].position = {0, 0};

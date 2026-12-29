@@ -117,6 +117,7 @@ inline std::optional<float> overlay_anchor(const portablekit::gpu::DrawCall &cal
         if (call.texture.enabled) return std::nullopt;
         [[fallthrough]];
     case 0xE2u:  // Equipment windows and selector, including its full-screen dimmer.
+    case 0xF8u:  // Mission confirmation and its shade.
         if (dimmer(call)) return std::nullopt;
         [[fallthrough]];
     case 0x7Fu:  // Incoming CALL, including its full-width band.
