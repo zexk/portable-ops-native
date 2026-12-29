@@ -31,6 +31,7 @@ void test_hud(psprecomp::Runtime &runtime) {
     memory.store32(at.handlers + 4 * 0x0C, scissor);
     memory.store32(at.handlers + 4 * 0x21, finish);
     memory.store32(at.gu, gu);
+    memory.store32(gu + 4, list);
     memory.store32(stack, node);
     memory.store32(node + 0x2C, node + 0x40);
     const auto handler = [](psprecomp::CorpusRuntime &, psprecomp::AllegrexContext &ctx) { ctx.pc = ctx.gpr[31]; };
@@ -69,7 +70,10 @@ void test_hud(psprecomp::Runtime &runtime) {
     group(0xBC, 0x500);
     group(0xBD, 0x580);
     group(0xBE, 0x600);
-    // PO+ flips twice between writing the list and the GE drawing it.
+    // Both games can append a fade after a flip, before submitting the HUD.
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    group(0x64, 0x1000);
+    // PO+ can flip twice before the GE draws the list.
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     portablekit::gpu::DrawCall call{};
@@ -83,6 +87,7 @@ void test_hud(psprecomp::Runtime &runtime) {
     assert(anchor(0x800, 0x84) == anchor(0x14));  // Sensor sublist.
     assert(!anchor(0x88) && !anchor(0x800, 0x88));
     assert(anchor(0x110) == 240.0f && anchor(0x180) == anchor(0x110));  // Name and gauges.
+    assert(!anchor(0x1010));
     assert(!anchor(0x280) && !anchor(0x310));  // Fade and unclassified projected marker.
     assert(!anchor(0x390) && anchor(0x410) == 240.0f);  // PO+ stage title over the black fade.
     call.primitive = portablekit::gpu::PrimitiveType::Sprites;
@@ -107,7 +112,12 @@ void test_hud(psprecomp::Runtime &runtime) {
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     assert(!anchor(0x110));  // The GE reuses these addresses.
 
+    // A replacement list also retires undrawn groups, even if it starts later.
+    group(0xAA, 0x10);
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    memory.store32(gu + 4, list + 0x100);
     group(0x7F, 0x100);
+    assert(!anchor(0x20));
     group(0xE4, 0x180);
     call.vertices[0].position[1] = 200;
     call.vertices[1].position[1] = 272;

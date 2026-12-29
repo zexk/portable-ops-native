@@ -28,22 +28,16 @@ struct Range {
 inline Addresses at;
 inline psprecomp::Runtime::RecompiledFunction scissor, finish;
 inline std::vector<Range> ranges;
-inline std::uint32_t owner, first;
-inline bool wide;
-enum class Phase { Idle, Writing, Drawing };
-inline Phase phase;
+inline std::uint32_t owner, first, list_base;
+inline bool wide, drawn;
 
 inline void begin_frame(float aspect) {
     // The game can flip several times between writing a list and submitting
     // it. Keep the ranges until the GE uses them or a new list replaces them.
     wide = aspect > (480.0f / 272.0f) * 1.01f;
-    if (!wide || phase == Phase::Drawing) ranges.clear();
-    phase = Phase::Idle;
+    if (!wide || drawn) ranges.clear();
+    drawn = false;
     owner = 0u;
-}
-
-inline std::uint32_t cursor(const psprecomp::GuestMemory &memory) {
-    return memory.canonical(memory.load32(memory.load32(at.gu) + 8u));
 }
 
 // In all six executables the interpreter saves the loop's s0 (the node)
@@ -53,10 +47,14 @@ inline void on_scissor(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext 
         const auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
         const auto node = memory.load32(ctx.gpr[29]);
         if (memory.contains(node, 0x30u) && ctx.gpr[4] == memory.load32(node + 0x2Cu)) {
-            if (phase != Phase::Writing) ranges.clear();
-            phase = Phase::Writing;
+            // The codec fade can be appended after a flip. The GU list's
+            // start (+4) stays the same and its write cursor (+8) advances.
+            const auto list = memory.load32(at.gu);
+            const auto base = memory.canonical(memory.load32(list + 4u));
+            first = memory.canonical(memory.load32(list + 8u));
+            if (base != list_base || (!ranges.empty() && first <= ranges.back().first)) ranges.clear();
+            list_base = base;
             owner = node;
-            first = cursor(memory);
         }
     }
     scissor(rt, ctx);
@@ -67,7 +65,7 @@ inline void on_finish(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext &
         const auto &memory = static_cast<psprecomp::Runtime &>(rt).memory();
         if (memory.load32(ctx.gpr[29]) == owner) {
             const unsigned order = memory.load16(owner + 0xAu);
-            auto past = cursor(memory);
+            auto past = memory.canonical(memory.load32(memory.load32(at.gu) + 8u));
             // The radar's next node (A1) calls the sensor list directly.
             // Include its BASE and CALL so the rings and blips follow A0.
             const auto next = memory.load32(owner + 4u);
@@ -97,7 +95,7 @@ inline unsigned layer(const portablekit::gpu::DrawCall &call) {
     for (const auto &range : ranges) {
         if ((call.command_address >= range.first && call.command_address < range.past) ||
             (call.caller_address >= range.first && call.caller_address < range.past)) {
-            phase = Phase::Drawing;
+            drawn = true;
             return range.order;
         }
     }
