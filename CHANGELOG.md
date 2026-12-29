@@ -5,8 +5,14 @@
 ### Fixed
 
 - Aspect Fill on a screen narrower than the PSP's, such as the Steam Deck's
-  16:10, no longer hides the scene behind a flat grey wall (#11). The wide
-  view also keeps the game's own depth range now.
+  16:10, no longer hides the scene behind a flat grey wall (#11). Characters
+  keep their proportions there, and ultrawide screens still show more to the
+  sides.
+- Aspect Fill keeps the codec during missions at the PSP's proportions, with
+  bars at the sides (#12). The HUD and the pause screen still stretch.
+- Thermal Goggles show the alarm lasers in Warhead Storage (#10).
+- PO+ no longer freezes or stops at random while the right stick turns the
+  camera (#13).
 
 ## 0.1.0-rc3 (2026-12-09, prerelease)
 
