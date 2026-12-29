@@ -65,6 +65,10 @@ void test_hud(psprecomp::Runtime &runtime) {
     group(0x96, 0x300);
     group(0xFD, 0x380);
     group(0xFE, 0x400);
+    group(0xBB, 0x480);
+    group(0xBC, 0x500);
+    group(0xBD, 0x580);
+    group(0xBE, 0x600);
     // PO+ flips twice between writing the list and the GE drawing it.
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     mgs::view_aspect_frame(runtime, 32.0f / 9);
@@ -84,9 +88,22 @@ void test_hud(psprecomp::Runtime &runtime) {
     call.primitive = portablekit::gpu::PrimitiveType::Sprites;
     call.vertices.emplace_back().position = {0, 0};
     call.vertices.emplace_back().position = {480, 272};
-    assert(!anchor(0x210));  // Selector dimmer.
+    assert(!anchor(0x210) && !anchor(0x490));  // Equipment and pause dimmers.
     call.vertices[1].position[1] = 12;
     assert(anchor(0x210) == 240.0f);  // Full-width panel parts still belong to their group.
+
+    // The map backing shares a layer with the dimmer and textured hatch.
+    call.vertices[0].position = {240, 8};
+    call.vertices[1].position = {472, 264};
+    assert(anchor(0x490) == 240.0f && anchor(0x510) == anchor(0x490));
+    call.primitive = portablekit::gpu::PrimitiveType::TriangleFan;
+    call.texture.enabled = true;
+    call.vertices[0].position = {0, 0};
+    call.vertices[1].position = {480, 0};
+    call.vertices.emplace_back().position = {480, 272};
+    call.vertices.emplace_back().position = {0, 272};
+    assert(!anchor(0x490) && anchor(0x590) == 240.0f && anchor(0x610) == 240.0f);
+
     mgs::view_aspect_frame(runtime, 32.0f / 9);
     assert(!anchor(0x110));  // The GE reuses these addresses.
 }

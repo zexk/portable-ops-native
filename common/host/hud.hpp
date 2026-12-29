@@ -115,11 +115,17 @@ inline bool dimmer(const portablekit::gpu::DrawCall &call) {
 
 inline std::optional<float> overlay_anchor(const portablekit::gpu::DrawCall &call, const psprecomp::GuestMemory &) {
     switch (layer(call)) {
+    case 0xBBu:  // The pause hatch and dimmer cover the view. Only the map backing fits.
+        if (call.texture.enabled) return std::nullopt;
+        [[fallthrough]];
     case 0xE2u:  // Equipment windows and selector, including its full-screen dimmer.
         if (dimmer(call)) return std::nullopt;
         [[fallthrough]];
     case 0xA0u:  // Radar and sensor.
     case 0xAAu:  // Life and stamina, including the boss.
+    case 0xBCu:  // Clipped map tiles.
+    case 0xBDu:  // Pause menu, map markers and footer.
+    case 0xBEu:  // Map help, controls and options.
     case 0xDCu:  // Alternate gauge order.
     case 0xE0u:  // Names and captions, drawn separately from the panels.
     case 0xFEu:  // PO+ stage title above the fade.
