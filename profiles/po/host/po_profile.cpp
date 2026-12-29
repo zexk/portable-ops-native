@@ -158,6 +158,7 @@ void patch_image(psprecomp::Runtime &runtime, const psprecomp::Elf32Image &) {
     mgs::install_camera_trace(runtime, kCameraUpdate);
     mgs::install_look(runtime, po::at(0x10A4D8u), po::at(0x1F0FD8u));
     mgs::install_widescreen(runtime, kWidescreen);
+    mgs::hud::install(runtime, {po::at(0x4E1D0u), po::at(0x1F1494u), po::at(0x2500D0u)});
     mgs::fulton::install(runtime);
     mgs::crouchwalking::install(runtime);
     mgs::match_rules::install(+[] { return mgs::crouchwalking::enabled; });
@@ -284,6 +285,7 @@ const GameProfile &game() {
         },
         .camera = &mgs::kCameraDriver,
         .view_aspect_frame = &mgs::view_aspect_frame,
+        .overlay_anchor = &mgs::hud::overlay_anchor,
         .adjustable_fov = true,
         .adjustable_detail_distance = true,
         .interpolation_thresholds = &mgs::kInterpolationThresholds,

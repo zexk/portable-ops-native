@@ -13,6 +13,7 @@
 // The player's FOV percentage scales view width and height without changing
 // relative aim zoom or the interface. 100% leaves the original view intact.
 
+#include "hud.hpp"
 #include "match_rules.hpp"
 #include "psprecomp/runtime.hpp"
 #include "settings/settings.hpp"
@@ -56,7 +57,10 @@ inline void projection(psprecomp::CorpusRuntime &rt, psprecomp::AllegrexContext 
     widescreen_state.projection(rt, ctx);
 }
 
-inline void view_aspect_frame(psprecomp::Runtime &, float aspect) { widescreen_state.aspect = aspect; }
+inline void view_aspect_frame(psprecomp::Runtime &, float aspect) {
+    widescreen_state.aspect = aspect;
+    hud::begin_frame(aspect);
+}
 
 inline void install_widescreen(psprecomp::Runtime &runtime, WidescreenAddresses addresses) {
     const psprecomp::Runtime::RecompiledFunction helper = runtime.registered_function(addresses.projection);

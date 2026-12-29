@@ -1,4 +1,4 @@
-// Exercise the real projection hook against a small, empty guest runtime.
+// Exercise the projection and HUD hooks against a small, empty guest runtime.
 // After building PortableKit's psprecomp_core in out/pk-tests, compile with
 // -Iportablekit/include -Iportablekit/host and link its src/*.o core objects.
 #include "../common/host/widescreen.hpp"
@@ -21,6 +21,72 @@ portablekit::settings::Settings &portablekit::settings::current() {
 constexpr std::uint32_t view = 0x08800000;
 constexpr mgs::WidescreenAddresses addresses{0x08801000, 0x08802000};
 float observed_focal = 0, observed_scale = 0, observed_depth = 0;
+
+void test_hud(psprecomp::Runtime &runtime) {
+    namespace hud = mgs::hud;
+    constexpr hud::Addresses at{0x08804000u, 0x08804100u, 0x08804200u};
+    constexpr unsigned scissor = 0x08804300u, finish = 0x08804400u, node = 0x08804500u;
+    constexpr unsigned stack = 0x08804600u, gu = 0x08804700u, list = 0x09E00000u;
+    auto &memory = runtime.memory();
+    memory.store32(at.handlers + 4 * 0x0C, scissor);
+    memory.store32(at.handlers + 4 * 0x21, finish);
+    memory.store32(at.gu, gu);
+    memory.store32(stack, node);
+    memory.store32(node + 0x2C, node + 0x40);
+    const auto handler = [](psprecomp::CorpusRuntime &, psprecomp::AllegrexContext &ctx) { ctx.pc = ctx.gpr[31]; };
+    runtime.register_function(scissor, handler, "scissor");
+    runtime.register_function(finish, handler, "end");
+    hud::install(runtime, at);
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    const auto command = [&](unsigned pc, unsigned cmd, unsigned cursor) {
+        psprecomp::AllegrexContext ctx{};
+        ctx.pc = pc;
+        ctx.gpr[4] = node + cmd;
+        ctx.gpr[29] = stack;
+        ctx.gpr[31] = at.dispatch_return;
+        memory.store32(gu + 8, (list + cursor) | 0x40000000u);
+        runtime.registered_function(pc)(runtime, ctx);
+        assert(ctx.pc == at.dispatch_return);
+    };
+    const auto group = [&](unsigned order, unsigned start) {
+        memory.store16(node + 0xA, order);
+        command(scissor, 0x40, start);
+        command(scissor, 0x50, start + 0x50);  // Clip inside a panel.
+        command(finish, 0x60, start + 0x80);
+    };
+    memory.store32(node + 4, node + 0x80);
+    memory.store16(node + 0x8A, 0xA1);
+    memory.store32(node + 0xA8, 0x08804800u);
+    group(0xA0, 0);
+    group(0xAA, 0x100);
+    group(0xE0, 0x180);
+    group(0xE2, 0x200);
+    group(0xF0, 0x280);
+    group(0x96, 0x300);
+    // PO+ flips twice between writing the list and the GE drawing it.
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    portablekit::gpu::DrawCall call{};
+    call.through = true;
+    const auto anchor = [&](unsigned offset, unsigned caller = 0) {
+        call.command_address = list + offset;
+        call.caller_address = caller ? list + caller : 0;
+        return hud::overlay_anchor(call, memory);
+    };
+    assert(anchor(0x14) == 240.0f && anchor(0x7C) == anchor(0x14));
+    assert(anchor(0x800, 0x84) == anchor(0x14));  // Sensor sublist.
+    assert(!anchor(0x88) && !anchor(0x800, 0x88));
+    assert(anchor(0x110) == 240.0f && anchor(0x180) == anchor(0x110));  // Name and gauges.
+    assert(!anchor(0x280) && !anchor(0x310));  // Fade and unclassified projected marker.
+    call.primitive = portablekit::gpu::PrimitiveType::Sprites;
+    call.vertices.emplace_back().position = {0, 0};
+    call.vertices.emplace_back().position = {480, 272};
+    assert(!anchor(0x210));  // Selector dimmer.
+    call.vertices[1].position[1] = 12;
+    assert(anchor(0x210) == 240.0f);  // Full-width panel parts still belong to their group.
+    mgs::view_aspect_frame(runtime, 32.0f / 9);
+    assert(!anchor(0x110));  // The GE reuses these addresses.
+}
 
 int main() {
     psprecomp::Runtime runtime;
@@ -84,5 +150,6 @@ int main() {
     memory.store32(view + 0x1b0, 480);
     memory.store32(view + 0x1b4, 136);
     check(1.6f, 150, 2, 2, 1);
-    std::cout << "FOV, aspect, zoom, subview and projection depth checks passed\n";
+    test_hud(runtime);
+    std::cout << "FOV, aspect, zoom, subview, projection depth and HUD checks passed\n";
 }
