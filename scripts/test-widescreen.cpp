@@ -119,11 +119,13 @@ void test_hud(psprecomp::Runtime &runtime) {
     group(0x7F, 0x100);
     assert(!anchor(0x20));
     group(0xE4, 0x180);
+    group(0xFB, 0x200);
     call.vertices[0].position[1] = 200;
     call.vertices[1].position[1] = 272;
     assert(anchor(0x190) == 240.0f);  // Full-width message box.
     call.primitive = portablekit::gpu::PrimitiveType::TriangleFan;
     assert(anchor(0x120) == 240.0f && anchor(0x1E8) == anchor(0x190));  // CALL band and portrait.
+    assert(anchor(0x204) == 240.0f && anchor(0x27C) == anchor(0x204));  // Speech and outline.
 }
 
 int main() {
