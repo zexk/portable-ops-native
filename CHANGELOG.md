@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-rc4 (2026-12-29, prerelease)
+## 0.1.0-rc4 (2026-12-30, prerelease)
 
 ### Fixed
 
@@ -8,8 +8,10 @@
   16:10, no longer hides the scene behind a flat grey wall (#11). Characters
   keep their proportions there, and ultrawide screens still show more to the
   sides.
-- Aspect Fill keeps the codec during missions at the PSP's proportions, with
-  bars at the sides (#12). The HUD and the pause screen still stretch.
+- Aspect Fill on ultrawide screens no longer stretches the interface (#12).
+  The radar, gauges, equipment, subtitles, pause map, menus, dialogue, stage
+  titles and Mission Failed screen keep their proportions over the full-width
+  view. The codec during missions has bars at the sides.
 - Thermal Goggles show the alarm lasers in Warhead Storage (#10).
 - PO+ no longer freezes or stops at random while the right stick turns the
   camera (#13).
